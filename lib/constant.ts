@@ -1,25 +1,40 @@
-export const COOKIE_MAX_AGE = 31536000; // 1 year
-export const CHANGELOG_TRACKING_LIST = [
-  'typicode/husky',
-  'eslint/eslint',
-  'conventional-changelog/commitlint',
-  'chartjs/Chart.js',
-  'netlify/netlify-plugin-nextjs',
-  'semantic-release/semantic-release',
-];
 export const SITE_URL = 'https://mizyind.dev';
 export const SITE_TITLE = 'Turbulent miZyind at Xion';
-export const TRACKER_TITLE = `Changelog Tracker`;
-export const TRACKER_DESC = `This is a simple utility that you can use to track the changelogs for npm packages easily.`;
+export const MEDIUM_URL = 'https://medium.com/mizyind-singularity';
+export const FACEBOOK_URL = 'https://www.facebook.com/miZyind';
+export const GITHUB_URL = 'https://github.com/miZyind';
+export const STOCK_PRICE_URL = 'https://api-finfo.vndirect.com.vn/v4';
+export const GOLD_PRICE_URL =
+  'https://sjc.com.vn/GoldPrice/Services/PriceService.ashx';
+export const swrKeys = {
+  cedict: '/cedict.json',
+  stockPrices: '/api/get-prices',
+  goldPrices: GOLD_PRICE_URL,
+};
+export const SPINNER_PROP = 0.8;
+export const SPINNER_SCALE_SIZE = 20;
+export const FADE_VARS = { duration: 1, ease: 'expo.inOut' };
+export const Config = {
+  GA_ID: String(process.env.NEXT_PUBLIC_GA_ID),
+  GH_API_URL: 'https://api.github.com',
+  USER_AGENT: 'miZyind',
+};
 export enum Code {
   GOLD = 'GOLD',
   E1VFVN30 = 'E1VFVN30',
-  // FUEVFVND = 'FUEVFVND',
   VNINDEX = 'VNINDEX',
   VCB = 'VCB',
 }
-export enum LogoPath {
-  Original = '/logo.png',
-  Alternate = '/logo-alternate.png',
-  Singularity = '/logo-singularity.png',
+export enum DialogName {
+  Analytics = 'ANALYTICS',
+  HCTK = 'HCTK',
 }
+export enum LogoPath {
+  Alternate = '/logo-alternate.webp',
+  Singularity = '/logo-singularity.webp',
+}
+
+export const CODES = Object.values(Code);
+export const STOCK_CODES = CODES.filter(
+  (code): code is Exclude<Code, Code.GOLD> => code !== Code.GOLD,
+);

@@ -1,7 +1,9 @@
-logs
-.log
 .env
 .next
 .DS_Store
 node_modules
 next-env.d.ts
+.vinext/
+.cloudflare/
+public/WebGL.data
+public/WebGL.wasm

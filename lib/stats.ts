@@ -1,23 +1,16 @@
-/**
- * Shared definitions for GitHub stats: GraphQL query, types, validation, and the Netlify Blobs store/key.
- *
- * Data flow: netlify/functions/refresh-stats.ts (scheduled) calls fetchStatsUser and writes to Blobs;
- * pages/api/stats.ts only reads Blobs (falling back to data/stats.json), so the request path never touches the GitHub API
- * (the query alone takes 3s+ and would always hit the GitHub camo proxy's timeout on the request path).
- *
- * This file deliberately imports no #alias modules so both Netlify's function bundler and Next can use it directly.
- */
+import { Config } from '@/lib/constant';
 
-export const STATS_STORE = 'stats';
 export const STATS_KEY = 'user';
-export const STATS_LOGIN = 'miZyind';
 
-export interface StatsLanguageEdge {
+const STATS_LOGIN = 'miZyind';
+const GITHUB_TIMEOUT = 8000;
+
+interface StatsLanguageEdge {
   size: number;
   node: { name: string; color: string | null };
 }
 
-export interface StatsRepository {
+interface StatsRepository {
   name: string;
   stargazerCount: number;
   languages: { edges: StatsLanguageEdge[] };
@@ -39,8 +32,6 @@ interface GraphQLResponse {
   message?: string;
 }
 
-// Note: star counts must use stargazerCount (scalar), not stargazers { totalCount } (connection).
-// A fine-grained PAT gets FORBIDDEN on the latter, and GitHub then nulls out the whole repository node.
 const QUERY = `#graphql
   query data($name: String!) {
     user(login: $name) {
@@ -93,10 +84,6 @@ function isStatsRepository(value: unknown): value is StatsRepository {
   );
 }
 
-/**
- * Strictly validate the data shape. Any null repository node (GitHub's behaviour on insufficient permissions)
- * marks the payload invalid, so a TypeError never surfaces at render time.
- */
 export function isStatsUser(value: unknown): value is StatsUser {
   return (
     isRecord(value) &&
@@ -113,20 +100,14 @@ export function isStatsUser(value: unknown): value is StatsUser {
   );
 }
 
-/**
- * Fetch stats from GitHub GraphQL. Any HTTP error, GraphQL errors or shape mismatch is thrown,
- * leaving it to the caller to decide whether to keep the previous data.
- */
-export async function fetchStatsUser(
-  token: string,
-  timeoutMs = 8000,
-): Promise<StatsUser> {
-  const response = await fetch('https://api.github.com/graphql', {
+async function fetchStatsUser(token: string): Promise<StatsUser> {
+  const response = await fetch(`${Config.GH_API_URL}/graphql`, {
     method: 'POST',
-    signal: AbortSignal.timeout(timeoutMs),
+    signal: AbortSignal.timeout(GITHUB_TIMEOUT),
     headers: {
       Authorization: `Bearer ${token}`,
       'Content-Type': 'application/json',
+      'User-Agent': Config.USER_AGENT,
     },
     body: JSON.stringify({ query: QUERY, variables: { name: STATS_LOGIN } }),
   });
@@ -135,7 +116,7 @@ export async function fetchStatsUser(
     throw new Error(`GitHub GraphQL responded ${response.status}`);
   }
 
-  const json = (await response.json()) as GraphQLResponse;
+  const json = await response.json<GraphQLResponse>();
 
   if (json.errors?.length) {
     throw new Error(
@@ -152,4 +133,16 @@ export async function fetchStatsUser(
   }
 
   return user;
+}
+
+export async function refreshStats(kv: KVNamespace, token: string) {
+  const user = await fetchStatsUser(token);
+
+  await kv.put(STATS_KEY, JSON.stringify(user), {
+    metadata: {
+      refreshedAt: new Date().toISOString(),
+      commits: user.commits.totalCommitContributions,
+      repos: user.repositories.totalCount,
+    },
+  });
 }

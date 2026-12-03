@@ -1,27 +1,27 @@
-import GSAP, { Expo } from 'gsap';
+import GSAP from 'gsap';
 import Image from 'next/image';
 import { useEffect, useRef } from 'react';
-import styled from 'styled-components';
 
-import { Classes, Spinner } from '@blueprintjs/core';
-
-import { LogoPath } from '#lib/constant';
-import { useUnit } from '#lib/hook';
-import init from '#singularity';
+import { Spinner } from '@/components/ui/spinner';
+import {
+  FADE_VARS,
+  LogoPath,
+  SPINNER_PROP,
+  SPINNER_SCALE_SIZE,
+} from '@/lib/constant';
+import { useUnit } from '@/lib/hooks';
+import init from '@/wasm/loader';
 
 const LOADING_DELAY = 5000;
-const SPINNER_PROP = 0.8;
-const SPINNER_SCALE_SIZE = 20;
-const GSAP_VARS = { duration: 1, ease: Expo.easeInOut };
 
-function Singularity({ className }: StyledProps) {
+export default function Singularity() {
   const ref = useRef<HTMLDivElement>(null);
   const unit = useUnit() * SPINNER_PROP;
 
   useEffect(() => {
     const canvas = document.querySelector('#singularity');
 
-    GSAP.to(ref.current, { ...GSAP_VARS, opacity: 1 });
+    GSAP.to(ref.current, { ...FADE_VARS, opacity: 1 });
 
     void init(canvas, {
       dataUrl: '/WebGL.data',
@@ -33,71 +33,35 @@ function Singularity({ className }: StyledProps) {
       productVersion: '0.1',
     }).catch(() => null);
     setTimeout(
-      () => GSAP.to(ref.current, { ...GSAP_VARS, opacity: 0 }),
+      () => GSAP.to(ref.current, { ...FADE_VARS, opacity: 0 }),
       LOADING_DELAY,
     );
   }, []);
 
   return (
-    <div className={className}>
-      <div ref={ref} className='loader'>
-        <Spinner size={unit + SPINNER_SCALE_SIZE} />
+    <div className='flex size-full items-center justify-center bg-singularity'>
+      <div
+        ref={ref}
+        className='pointer-events-none absolute inset-0 z-999 flex items-center justify-center bg-singularity-loader opacity-0'
+      >
+        <Spinner
+          size={unit + SPINNER_SCALE_SIZE}
+          className='absolute text-singularity-accent'
+        />
         <Image
-          priority
+          preload
           alt='logo'
           title='logo'
           width={unit}
           height={unit}
+          className='rounded-full'
           src={LogoPath.Singularity}
-          style={{ borderRadius: '50%' }}
         />
-        <div className='text'>Loading game assets...</div>
+        <div className='absolute bottom-[10%] text-base text-singularity-gold'>
+          Loading game assets...
+        </div>
       </div>
-      <div className='canvas-container'>
-        <canvas id='singularity' />
-      </div>
+      <canvas id='singularity' className='aspect-video size-full' />
     </div>
   );
 }
-
-export const getServerSideProps = () => ({ props: {} });
-
-export default styled(Singularity)`
-  display: flex;
-  width: inherit;
-  height: inherit;
-  align-items: center;
-  justify-content: center;
-  background-color: #1e1e22;
-  .loader {
-    top: 0;
-    opacity: 0;
-    width: 100%;
-    height: 100%;
-    z-index: 999;
-    display: flex;
-    position: absolute;
-    align-items: center;
-    pointer-events: none;
-    justify-content: center;
-    background-color: #140023;
-    .${Classes.SPINNER} {
-      position: absolute;
-    }
-    .${Classes.SPINNER_HEAD} {
-      stroke: #2489a9 !important;
-    }
-    .text {
-      bottom: 10%;
-      font-size: 16px;
-      color: #eecf8c;
-      position: absolute;
-      font-family: Endor, sans-serif;
-    }
-  }
-  canvas {
-    width: 100%;
-    height: 100%;
-    aspect-ratio: 16/9;
-  }
-`;

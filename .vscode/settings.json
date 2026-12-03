@@ -1,12 +1,9 @@
 {
   "files.exclude": {
-    ".git": true,
+    ".cloudflare": true,
     ".next": true,
-    ".husky": true,
+    ".vinext": true,
     ".vscode": true,
-    ".github": true,
-    ".DS_Store": true,
-    "node_modules": true,
     "next-env.d.ts": true
   }
 }

@@ -1,15 +1,15 @@
 /* eslint-disable no-sequences */
-import { getStore } from '@netlify/blobs';
+import { env, waitUntil } from 'cloudflare:workers';
 import XMLBuilder from 'fast-xml-builder';
-import { orderBy, sumBy, take } from 'lodash';
 
-import DATA from '#data/stats.json';
 import {
   STATS_KEY,
-  STATS_STORE,
   type StatsUser,
   isStatsUser,
-} from '#lib/stats';
+  refreshStats,
+} from '@/lib/stats';
+
+import type { Handler } from '@/lib/model';
 
 interface PLang {
   name: string;
@@ -17,18 +17,24 @@ interface PLang {
   size: number;
 }
 
-type Source = 'blob' | 'fallback';
-
 const BG = '#1f2430';
 const BG_BOX = '#30363d';
 const FG_NATIVE = '#3182ce';
 const FG_FLUENT = '#e53e3e';
 const LANG_FALLBACK_COLOR = '#8b949e';
 const IGNORED_NODES = ['Mathematica', 'JavaScript', 'CSS'];
-// Time cap for reading Blobs: past it use the fallback, keeping the origin well below GitHub camo's timeout.
-const BLOB_TIMEOUT = 2000;
-// Bundled stats.json as fallback so a full SVG is returned right away when Blobs is empty or unavailable.
-const FALLBACK: StatsUser = DATA.user;
+const KV_TIMEOUT = 2000;
+const EMPTY_SIZE = 0;
+const FIRST_LANG = 0;
+const MAX_LANGS = 6;
+const CACHE_CONTROL = 'public, max-age=3600';
+const PLACEHOLDER_CACHE_CONTROL = 'public, max-age=60';
+const XML_OPTIONS = {
+  suppressEmptyNode: true,
+  ignoreAttributes: false,
+  attributeNamePrefix: '@',
+};
+let refreshing: Promise<void> | null = null;
 
 async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -41,33 +47,57 @@ async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   });
 }
 
-/**
- * Never call the GitHub API on the request path (the query takes 3s+ and hits camo's timeout).
- * netlify/functions/refresh-stats.ts writes the data to Blobs on a schedule; this only reads and strictly validates the shape.
- */
-async function loadStats(): Promise<{ user: StatsUser; source: Source }> {
+function refreshInBackground() {
+  refreshing ??= refreshStats(env.STATS, env.GH_TOKEN)
+    .catch(() => undefined)
+    .finally(() => {
+      refreshing = null;
+    });
+  waitUntil(refreshing);
+}
+
+async function loadStats(): Promise<StatsUser | null> {
   try {
     const user: unknown = await withTimeout(
-      getStore(STATS_STORE).get(STATS_KEY, { type: 'json' }),
-      BLOB_TIMEOUT,
+      env.STATS.get(STATS_KEY, 'json'),
+      KV_TIMEOUT,
     );
 
     if (isStatsUser(user)) {
-      return { user, source: 'blob' };
+      return user;
     }
-  } catch {
-    // Local dev (no Blobs environment), Blobs temporarily unavailable, or a timeout: always use the fallback.
-  }
 
-  return { user: FALLBACK, source: 'fallback' };
+    refreshInBackground();
+
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function renderPlaceholder(): string {
+  return new XMLBuilder(XML_OPTIONS).build({
+    svg: {
+      '@xmlns': 'http://www.w3.org/2000/svg',
+      '@width': 1000,
+      '@height': 263,
+      rect: { '@rx': 15, '@width': '100%', '@height': '100%', '@fill': BG },
+      text: {
+        '@x': '50%',
+        '@y': '50%',
+        '@fill': '#fff',
+        '@font-family': 'Sans-Serif',
+        '@font-size': 18,
+        '@text-anchor': 'middle',
+        '@dominant-baseline': 'central',
+        '#text': 'Stats are being refreshed, check back in a minute.',
+      },
+    },
+  });
 }
 
 function render(data: StatsUser): string {
-  return new XMLBuilder({
-    suppressEmptyNode: true,
-    ignoreAttributes: false,
-    attributeNamePrefix: '@',
-  }).build({
+  return new XMLBuilder(XML_OPTIONS).build({
     svg: {
       '@xmlns': 'http://www.w3.org/2000/svg',
       '@width': 1000,
@@ -278,29 +308,30 @@ function render(data: StatsUser): string {
           },
         },
         (() => {
-          const langs = take(
-            orderBy(
-              data.repositories.nodes
-                .filter((node) => node.languages.edges.length)
-                .flatMap((node) => node.languages.edges)
-                .filter((edge) => !IGNORED_NODES.includes(edge.node.name))
-                .reduce<Record<string, PLang | undefined>>(
-                  (v, { node: { name, color }, size }) => (
-                    (v[name] = {
-                      name,
-                      color: color ?? LANG_FALLBACK_COLOR,
-                      size: v[name] ? v[name].size + size : size,
-                    }),
-                    v
-                  ),
-                  {},
+          const langs = Object.values(
+            data.repositories.nodes
+              .filter((node) => node.languages.edges.length)
+              .flatMap((node) => node.languages.edges)
+              .filter((edge) => !IGNORED_NODES.includes(edge.node.name))
+              .reduce<Record<string, PLang | undefined>>(
+                (v, { node: { name, color }, size }) => (
+                  (v[name] = {
+                    name,
+                    color: color ?? LANG_FALLBACK_COLOR,
+                    size: (v[name]?.size ?? EMPTY_SIZE) + size,
+                  }),
+                  v
                 ),
-              'size',
-              'desc',
-            ),
-            6,
-          ) as PLang[];
-          const totalSize = sumBy(langs, 'size');
+                {},
+              ),
+          )
+            .filter((lang) => lang !== undefined)
+            .sort((a, b) => b.size - a.size)
+            .slice(FIRST_LANG, MAX_LANGS);
+          const totalSize = langs.reduce(
+            (sum, { size }) => sum + size,
+            EMPTY_SIZE,
+          );
           const { rect, g } = langs.reduce<{
             rect: unknown[];
             g: unknown[];
@@ -370,37 +401,23 @@ function render(data: StatsUser): string {
 }
 
 export default async function handler(...[, res]: Handler) {
-  const loaded = await loadStats();
-  let { source } = loaded;
-  let svg: string;
+  const user = await loadStats();
+  let svg: string | null = null;
 
-  try {
-    svg = render(loaded.user);
-  } catch {
-    // Still return a full SVG on an unexpected data shape, never a 500 (camo renders any non-200 as a broken image).
-    svg = render(FALLBACK);
-    source = 'fallback';
+  if (user) {
+    try {
+      svg = render(user);
+    } catch {
+      svg = null;
+    }
   }
 
   res
-    // Every header is set only after the data is ready, so an exception never leaks cache headers onto an error response.
-    // Browser-side cache.
-    .setHeader('Cache-Control', 'public, max-age=3600')
-    // Netlify normalizes stale-while-revalidate out of the standard Cache-Control (in production
-    // only public,max-age=3600 survives), so the CDN-specific header is used to enable
-    // "durable + stale-while-revalidate": after expiry the CDN (Netlify edge and the downstream GitHub
-    // camo) serves the stale image and revalidates in the background. durable stores the response in Netlify's
-    // global durable cache, so it can be served without invoking the function again.
     .setHeader(
-      'Netlify-CDN-Cache-Control',
-      'public, durable, max-age=3600, stale-while-revalidate=86400',
-    )
-    .setHeader(
-      'CDN-Cache-Control',
-      'public, max-age=3600, stale-while-revalidate=86400',
+      'Cache-Control',
+      svg === null ? PLACEHOLDER_CACHE_CONTROL : CACHE_CONTROL,
     )
     .setHeader('Content-Type', 'image/svg+xml')
-    // Makes the data source visible in production: blob = live data written by the schedule, fallback = data/stats.json.
-    .setHeader('X-Stats-Source', source)
-    .send(svg);
+    .setHeader('X-Stats-Source', svg === null ? 'placeholder' : 'kv')
+    .send(svg ?? renderPlaceholder());
 }

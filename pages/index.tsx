@@ -1,78 +1,32 @@
-import { useCallback, useState } from 'react';
-import styled from 'styled-components';
+import { Share2Icon } from 'lucide-react';
 
-import { Button } from '@blueprintjs/core';
+import { DialogAnalytics } from '@/components/dialog-analytics';
+import { DialogHCTK } from '@/components/dialog-hctk';
+import { DialogsProvider } from '@/components/dialogs-provider';
+import { Hexind } from '@/components/hexind';
+import { Button } from '@/components/ui/button';
+import { useAnimateSetting } from '@/lib/hooks';
 
-import DialogAnalytics from '#component/dialog-analytics';
-import DialogHCTK from '#component/dialog-hctk';
-import Hexind from '#component/hexind';
-import { DialogsProvider } from '#context/dialogs';
-import { Key, get, set } from '#lib/cookie';
-import { withPageTransitionDelay } from '#lib/hoc';
-
-import type { Settings } from '#lib/cookie';
-
-interface Props extends StyledProps {
-  settings: Settings;
-}
-
-function Index({ className, settings }: Props) {
-  const [animate, setAnimate] = useState(settings.animate);
-  const onClick = useCallback(() => {
-    set(Key.Settings, { animate: !animate });
-    setAnimate(!animate);
-  }, [animate]);
+export default function Index() {
+  const [animate, toggleAnimate] = useAnimateSetting();
 
   return (
-    <div className={className}>
+    <div className="relative flex h-full items-center bg-[url('/background.webp')] bg-cover bg-no-repeat after:pointer-events-none after:absolute after:inset-0 after:animate-cloud after:bg-[url('/cloud.webp')] after:bg-size-[auto_100%] after:opacity-30">
       <DialogsProvider>
         <Hexind />
         <DialogHCTK />
         <DialogAnalytics />
         <Button
-          size='large'
-          onClick={onClick}
-          icon='social-media'
+          size='icon-lg'
+          onClick={toggleAnimate}
           title='Toggle animation'
-          className='button-animation'
-          intent={animate ? 'primary' : 'none'}
-        />
+          aria-label='Toggle animation'
+          className='absolute top-0 right-0 mx-2.5 my-1.25'
+          variant={animate ? 'default' : 'secondary'}
+        >
+          <Share2Icon className='size-5' />
+        </Button>
       </DialogsProvider>
     </div>
   );
 }
-
-export const getServerSideProps = withPageTransitionDelay((ctx) => ({
-  props: { settings: get(Key.Settings, ctx) },
-}));
-
-export default styled(Index)`
-  height: 100%;
-  display: flex;
-  align-items: center;
-  background-size: cover;
-  background-repeat: no-repeat;
-  background-image: url('/background.jpg');
-  &:after {
-    @keyframes ani-cloud {
-      100% {
-        background-position: 5440px;
-      }
-    }
-    animation: ani-cloud 150s linear infinite;
-    content: '';
-    width: 100%;
-    height: 100%;
-    opacity: 0.3;
-    position: absolute;
-    pointer-events: none;
-    background-size: auto 100%;
-    background-image: url('/cloud.png');
-  }
-  .button-animation {
-    top: 0;
-    right: 0;
-    margin: 5px 10px;
-    position: absolute;
-  }
-`;

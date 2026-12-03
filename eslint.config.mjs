@@ -1,6 +1,5 @@
 import { next } from 'eslint-plugin-mizyind';
 
-import blueprintjs from '@blueprintjs/eslint-plugin';
 import react from 'eslint-plugin-react';
 
 // eslint-plugin-react@7.37.5 does not support ESLint 10 yet (it uses the removed context.getFilename
@@ -13,9 +12,14 @@ const disabledReactRules = Object.fromEntries(
 
 export default [
   ...next,
-  {
-    plugins: { '@blueprintjs': blueprintjs },
-    rules: blueprintjs.configs.recommended.rules,
-  },
   { rules: disabledReactRules },
+  {
+    rules: {
+      'import-x/no-unresolved': [
+        'error',
+        { ignore: ['^next(/|$)', '^cloudflare:', '^vinext/'] },
+      ],
+    },
+  },
+  { ignores: ['.cloudflare/**', '.vinext/**'] },
 ];
