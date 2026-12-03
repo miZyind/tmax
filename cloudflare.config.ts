@@ -10,6 +10,7 @@ export default defineConfig({
       notFoundHandling: 'none',
       runWorkerFirst: ['/*', '!/_next/static/*', '!/*/_next/static/*'],
     },
+    domains: ['mizyind.dev', 'www.mizyind.dev'],
     triggers: [triggers.scheduled({ schedule: '0 * * * *' })],
     env: {
       ASSETS: bindings.assets(),

@@ -1,5 +1,6 @@
 import vinextHandler from 'vinext/server/fetch-handler';
 
+import { SITE_URL } from '@/lib/constant';
 import { refreshStats } from '@/lib/stats';
 
 interface AppHandler {
@@ -81,9 +82,15 @@ async function serveGameAsset(request: Request, env: Env, pathname: string) {
   return new Response(object.body, { headers });
 }
 
+const WWW_HOSTNAME = `www.${new URL(SITE_URL).hostname}`;
+
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext) {
-    const { pathname } = new URL(request.url);
+    const { hostname, pathname, search } = new URL(request.url);
+
+    if (hostname === WWW_HOSTNAME) {
+      return Response.redirect(`${SITE_URL}${pathname}${search}`, 301);
+    }
 
     if (typeof GAME_ASSET_TYPES[pathname] === 'string') {
       const response = await serveGameAsset(request, env, pathname);

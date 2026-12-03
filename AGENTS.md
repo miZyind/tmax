@@ -58,7 +58,7 @@ public/       static assets
 
 ### Cloudflare
 
-- `cloudflare.config.ts` (typed config for the `cf` CLI, not `wrangler.jsonc`) declares the Worker: entry `worker.ts`, the hourly cron, and the bindings `ASSETS`, `STATS` (KV), `GAME_ASSETS` (R2 bucket `tmax-game-assets`) and `GH_TOKEN` (secret).
+- `cloudflare.config.ts` (typed config for the `cf` CLI, not `wrangler.jsonc`) declares the Worker: entry `worker.ts`, the custom domains `mizyind.dev` and `www.mizyind.dev` (`worker.ts` redirects `www` to the apex with a 301; `workers.dev` is off because `workersDev` is not set), the hourly cron, and the bindings `ASSETS`, `STATS` (KV), `GAME_ASSETS` (R2 bucket `tmax-game-assets`) and `GH_TOKEN` (secret).
 - **Deploy** only through `npm run deploy` (`vite build && cf deploy --prebuilt`). Do not switch it to `vinext-cloudflare deploy`: with this Pages Router + typed `cf` config its own prerender step fails (`No build output found in .cloudflare/dist`), while `vite build` prerenders correctly.
 - **CI**: production deploys are meant to run on Cloudflare Workers Builds (git-connected in the dashboard, triggers on a push to `master`): build command `npx cf build`, deploy command `npx cf deploy --prebuilt`, variables `NEXT_PUBLIC_GA_ID` and `NODE_VERSION=26`. There is no GitHub Actions workflow.
 - Read bindings with `import { env } from 'cloudflare:workers'` inside API routes; `worker.ts` receives `env` as an argument. Never read a binding at module top level of a page: pages render on the build machine.
