@@ -6,7 +6,14 @@ import Script from 'next/script';
 import { SWRConfig } from 'swr';
 
 import { PageTransition } from '@/components/page-transition';
-import { Config, SITE_TITLE, SITE_URL } from '@/lib/constant';
+import {
+  Config,
+  OG_IMAGE_HEIGHT,
+  OG_IMAGE_URL,
+  OG_IMAGE_WIDTH,
+  SITE_TITLE,
+  SITE_URL,
+} from '@/lib/constant';
 import { usePageTransition } from '@/lib/hooks';
 import { fetcher } from '@/lib/utils';
 
@@ -30,6 +37,16 @@ export default function App({
         <title>{SITE_TITLE}</title>
         <meta name='description' content={SITE_TITLE} />
         <link rel='canonical' href={canonicalUrl} />
+        <meta property='og:type' content='website' />
+        <meta property='og:site_name' content={SITE_TITLE} />
+        <meta property='og:title' content={SITE_TITLE} />
+        <meta property='og:description' content={SITE_TITLE} />
+        <meta property='og:url' content={canonicalUrl} />
+        <meta property='og:image' content={OG_IMAGE_URL} />
+        <meta property='og:image:width' content={OG_IMAGE_WIDTH} />
+        <meta property='og:image:height' content={OG_IMAGE_HEIGHT} />
+        <meta name='twitter:card' content='summary_large_image' />
+        <meta name='twitter:image' content={OG_IMAGE_URL} />
       </Head>
       <Script src={`https://www.googletagmanager.com/gtag/js?id=${GA_ID}`} />
       <Script id='google-analytics'>

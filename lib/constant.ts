@@ -1,5 +1,8 @@
 export const SITE_URL = 'https://mizyind.dev';
 export const SITE_TITLE = 'Turbulent miZyind at Xion';
+export const OG_IMAGE_URL = `${SITE_URL}/og-image.jpg`;
+export const OG_IMAGE_WIDTH = '1200';
+export const OG_IMAGE_HEIGHT = '630';
 export const MEDIUM_URL = 'https://medium.com/mizyind-singularity';
 export const FACEBOOK_URL = 'https://www.facebook.com/miZyind';
 export const GITHUB_URL = 'https://github.com/miZyind';

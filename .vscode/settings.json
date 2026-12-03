@@ -4,6 +4,7 @@
     ".next": true,
     ".vinext": true,
     ".vscode": true,
+    "node_modules": true,
     "next-env.d.ts": true
   }
 }

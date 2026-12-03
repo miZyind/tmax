@@ -19,12 +19,12 @@ export function DialogContent({
     <DialogPrimitive.Portal>
       <DialogPrimitive.Backdrop
         data-slot='dialog-backdrop'
-        className='fixed inset-0 z-50 bg-black/70 duration-200 data-closed:animate-out data-closed:fade-out-0 data-open:animate-in data-open:fade-in-0'
+        className='fixed inset-0 z-50 bg-black/70 duration-200 fill-mode-forwards data-closed:animate-out data-closed:fade-out-0 data-open:animate-in data-open:fade-in-0'
       />
       <DialogPrimitive.Popup
         data-slot='dialog-content'
         className={cn(
-          'fixed top-1/2 left-1/2 z-50 flex max-h-dvh w-125 max-w-full -translate-x-1/2 -translate-y-1/2 flex-col overflow-y-auto rounded-md bg-card text-card-foreground shadow-lg ring-1 ring-border duration-200 outline-none data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95',
+          'fixed top-1/2 left-1/2 z-50 flex max-h-dvh w-125 max-w-full -translate-x-1/2 -translate-y-1/2 flex-col overflow-y-auto rounded-md bg-card text-card-foreground shadow-lg ring-1 ring-border duration-200 fill-mode-forwards outline-none data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95',
           className,
         )}
         {...props}
