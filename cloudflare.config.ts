@@ -13,7 +13,7 @@ export default defineConfig({
     triggers: [triggers.scheduled({ schedule: '0 * * * *' })],
     env: {
       ASSETS: bindings.assets(),
-      STATS: bindings.kv(),
+      STATS: bindings.kv({ id: 'c9209cbb19af4b40b5356ad9eb9a9383' }),
       GAME_ASSETS: bindings.r2({ name: 'tmax-game-assets' }),
       GH_TOKEN: bindings.secret(),
     },

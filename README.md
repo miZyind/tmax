@@ -3,7 +3,7 @@
 # TMAX
 
 [![Cloudflare Workers](https://img.shields.io/badge/workers-f38020?style=for-the-badge&logo=cloudflareworkers&logoColor=fff)](https://workers.cloudflare.com)
-[![NodeJS](https://img.shields.io/badge/->=24-339933?style=for-the-badge&label=&logo=node.js&logoColor=fff)](https://nodejs.org)
+[![NodeJS](https://img.shields.io/badge/->=26-339933?style=for-the-badge&label=&logo=node.js&logoColor=fff)](https://nodejs.org)
 [![ReactJS](https://img.shields.io/github/package-json/dependency-version/mizyind/tmax/react?style=for-the-badge&label=&color=61dafb&logo=react&logoColor=000)](https://reactjs.org)
 [![vinext](https://img.shields.io/github/package-json/dependency-version/mizyind/tmax/vinext?style=for-the-badge&label=&color=e0234e&logo=vite&logoColor=fff)](https://vinext.dev)
 [![Base UI](https://img.shields.io/github/package-json/dependency-version/mizyind/tmax/@base-ui/react?style=for-the-badge&label=&color=137cbd&logo=react&logoColor=fff)](https://base-ui.com)
@@ -22,16 +22,12 @@ TMAX, short for **Turbulent miZyind at Xion**.
   - **[Lucide](https://lucide.dev)** - Beautiful & consistent icons.
   - **[SWR](https://swr.vercel.app)** - React Hooks library for remote data fetching.
 - **[ChartJS](https://www.chartjs.org)** - Simple yet flexible JS charting for designers & developers.
-- **[clsx](https://github.com/lukeed/clsx)** & **[tailwind-merge](https://github.com/dcastil/tailwind-merge)** - Conditional class names without Tailwind conflicts.
+- **[clsx](https://github.com/lukeed/clsx)**, **[tailwind-merge](https://github.com/dcastil/tailwind-merge)** & **[class-variance-authority](https://cva.style)** - Conditional, conflict-free and variant-driven class names.
 - **[GSAP](https://greensock.com/gsap)** - Professional-grade JS animation for the modern web.
 - **[TypeScript](https://www.typescriptlang.org)** - Typed JS at Any Scale.
 - **[Prettier](https://prettier.io)** - Opinionated Code Formatter.
 - **[ESLint](https://eslint.org)** - Pluggable JS linter.
-  - **[typescript-eslint](https://typescript-eslint.io)** - Monorepo for all the tooling which enables ESLint to support TS.
-  - **[eslint-config-prettier](https://github.com/prettier/eslint-config-prettier)** - Turns off all rules that are unnecessary or might conflict with Prettier.
-  - **[eslint-plugin-prettier](https://github.com/prettier/eslint-plugin-prettier)** - ESLint plugin for Prettier formatting.
-  - **[eslint-plugin-react](https://github.com/yannickcr/eslint-plugin-react)** - React specific linting rules for ESLint.
-  - **[eslint-plugin-react-hooks](https://www.npmjs.com/package/eslint-plugin-react-hooks)** - ESLint plugin for enforcing the Rules of Hooks.
+  - **[eslint-plugin-mizyind](https://github.com/miZyind/eslint-plugin-mizyind)** - Shared ESLint & Prettier rules.
 
 ## 🔮 Usage
 

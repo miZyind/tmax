@@ -16,15 +16,41 @@ const GAME_ASSET_TYPES: Partial<Record<string, string>> = {
   '/WebGL.wasm': 'application/wasm',
 };
 const GAME_ASSET_CACHE_CONTROL = 'public, max-age=86400';
+const BROTLI_ASSETS = new Set(['/WebGL.data']);
+const BROTLI_SUFFIX = '.br';
 const NOT_MODIFIED = 304;
 const LEADING_SLASH = 1;
 const hasBody = (object: R2Object): object is R2ObjectBody =>
   typeof (object as Partial<R2ObjectBody>).body !== 'undefined';
+const acceptsBrotli = ({ cf, headers }: Request) => {
+  const encoding =
+    typeof cf?.clientAcceptEncoding === 'string'
+      ? cf.clientAcceptEncoding
+      : headers.get('Accept-Encoding');
+
+  return /\bbr\b/u.test(encoding ?? '');
+};
+
+async function getGameAsset(request: Request, env: Env, pathname: string) {
+  const key = pathname.slice(LEADING_SLASH);
+  const options = { onlyIf: request.headers };
+
+  if (BROTLI_ASSETS.has(pathname) && acceptsBrotli(request)) {
+    const compressed = await env.GAME_ASSETS.get(
+      `${key}${BROTLI_SUFFIX}`,
+      options,
+    );
+
+    if (compressed !== null) {
+      return compressed;
+    }
+  }
+
+  return env.GAME_ASSETS.get(key, options);
+}
 
 async function serveGameAsset(request: Request, env: Env, pathname: string) {
-  const object = await env.GAME_ASSETS.get(pathname.slice(LEADING_SLASH), {
-    onlyIf: request.headers,
-  });
+  const object = await getGameAsset(request, env, pathname);
 
   if (object === null) {
     return null;
@@ -36,11 +62,21 @@ async function serveGameAsset(request: Request, env: Env, pathname: string) {
     ETag: object.httpEtag,
   });
 
+  if (BROTLI_ASSETS.has(pathname)) {
+    headers.set('Vary', 'Accept-Encoding');
+  }
+
   if (!hasBody(object)) {
     return new Response(null, { status: NOT_MODIFIED, headers });
   }
 
   headers.set('Content-Length', String(object.size));
+
+  if (object.key.endsWith(BROTLI_SUFFIX)) {
+    headers.set('Content-Encoding', 'br');
+
+    return new Response(object.body, { headers, encodeBody: 'manual' });
+  }
 
   return new Response(object.body, { headers });
 }
