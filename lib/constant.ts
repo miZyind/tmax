@@ -18,7 +18,7 @@ export const SPINNER_PROP = 0.8;
 export const SPINNER_SCALE_SIZE = 20;
 export const FADE_VARS = { duration: 1, ease: 'expo.inOut' };
 export const Config = {
-  GA_ID: String(process.env.NEXT_PUBLIC_GA_ID),
+  GA_ID: 'G-50LPRQPF4H',
   GH_API_URL: 'https://api.github.com',
   USER_AGENT: 'miZyind',
 };

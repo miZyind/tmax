@@ -36,7 +36,7 @@ Run development environment:
 ```bash
 # Install packages
 $ npm install
-# Setup dotenv variables
+# Setup the GH_TOKEN secret (optional, for the stats card)
 $ cp .env.example .env
 # Launch app
 $ npm run dev

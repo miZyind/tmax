@@ -60,7 +60,7 @@ public/       static assets
 - `cloudflare.config.ts` (typed config for the `cf` CLI, not `wrangler.jsonc`) declares the Worker: entry, custom domains, the hourly cron, and the bindings `ASSETS`, `STATS` (KV), `GAME_ASSETS` (R2) and `GH_TOKEN` (secret).
 - **Domains**: `worker.ts` redirects `www.mizyind.dev` to the apex with a 301; `workers.dev` is off because `workersDev` is not set.
 - **Deploy** only through `npm run deploy` (`vite build && cf deploy --prebuilt`). Do not switch it to `vinext-cloudflare deploy`: with this Pages Router + typed `cf` config its own prerender step fails (`No build output found in .cloudflare/dist`), while `vite build` prerenders correctly.
-- **CI**: production deploys are meant to run on Cloudflare Workers Builds (git-connected in the dashboard, triggers on a push to `master`): build command `npx cf build`, deploy command `npx cf deploy --prebuilt`, variables `NEXT_PUBLIC_GA_ID` and `NODE_VERSION=26`. There is no GitHub Actions workflow.
+- **CI**: production deploys are meant to run on Cloudflare Workers Builds (git-connected in the dashboard, triggers on a push to `master`): build command `npx cf build`, deploy command `npx cf deploy --prebuilt`, variable `NODE_VERSION=26`. There is no GitHub Actions workflow.
 - **Bindings**: read them with `import { env } from 'cloudflare:workers'` inside API routes; `worker.ts` receives `env` as an argument. Never read a binding at module top level of a page: pages render on the build machine.
 - **`worker.ts`** wraps `vinext/server/fetch-handler`. `fetch` streams `/WebGL.data` and `/WebGL.wasm` from R2 (both exceed the 25 MiB static-asset limit and are excluded from upload by `public/.assetsignore`), falling through to the app when the object is missing. `scheduled` refreshes the stats in KV through `refreshStats` (`@/lib/stats`).
 - **Game assets**: brotli-capable clients get the pre-compressed `WebGL.data.br` object instead of `WebGL.data`, because the edge does not compress `application/octet-stream`. A stale `.br` wins over a fresh `WebGL.data`, so upload `WebGL.data`, `WebGL.data.br` and `WebGL.wasm` together whenever the game build changes.
@@ -76,6 +76,6 @@ public/       static assets
 
 ## Environment
 
-- `NEXT_PUBLIC_GA_ID` is public and inlined at build time. `.env.example` (the only committed env file) holds its real value: copy it to `.env` (git-ignored), or export the variable before building. Read it through `Config` in `@/lib/constant`.
-- `GH_TOKEN` (secret, used by the stats cron) is a fine-grained PAT: query `stargazerCount`, never the `stargazers` connection (FORBIDDEN → null repository nodes). Locally it comes from `.env`; in production it is a Worker secret: pass it with `--secrets-file` on the first deploy of a new Worker, and update it with `npx cf workers secrets update GH_TOKEN --worker tmax --type secret_text`.
+- `GH_TOKEN` is the only environment variable. Public values such as the GA ID are constants in `Config` (`@/lib/constant`), not env variables.
+- `GH_TOKEN` (secret, used by the stats cron) is a fine-grained PAT: query `stargazerCount`, never the `stargazers` connection (FORBIDDEN → null repository nodes). Locally it comes from `.env` (git-ignored; copy `.env.example`); in production it is a Worker secret: pass it with `--secrets-file` on the first deploy of a new Worker, and update it with `npx cf workers secrets update GH_TOKEN --worker tmax --type secret_text`.
 - vinext copies no `.env` value into the Worker: declare any new server-only variable in `cloudflare.config.ts`.
