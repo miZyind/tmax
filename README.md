@@ -9,7 +9,7 @@
 [![Base UI](https://img.shields.io/github/package-json/dependency-version/mizyind/tmax/@base-ui/react?style=for-the-badge&label=&color=137cbd&logo=react&logoColor=fff)](https://base-ui.com)
 [![TypeScript](https://img.shields.io/github/package-json/dependency-version/mizyind/tmax/dev/typescript?style=for-the-badge&label=&color=007acc&logo=typescript&logoColor=fff)](https://www.typescriptlang.org)
 [![Prettier](https://img.shields.io/npm/dependency-version/eslint-plugin-mizyind/prettier?style=for-the-badge&label=&color=f7b93e&logo=prettier&logoColor=000)](https://prettier.io)
-[![ESLint](https://img.shields.io/npm/dependency-version/eslint-plugin-mizyind/eslint?style=for-the-badge&label=&color=4b32c3&logo=eslint&logoColor=fff)](https://eslint.org)
+[![ESLint](https://img.shields.io/github/package-json/dependency-version/mizyind/tmax/dev/eslint?style=for-the-badge&label=&color=4b32c3&logo=eslint&logoColor=fff)](https://eslint.org)
 
 TMAX, short for **Turbulent miZyind at Xion**.
 
