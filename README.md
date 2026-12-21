@@ -24,6 +24,7 @@ TMAX, short for **Turbulent miZyind at Xion**.
 - **[ChartJS](https://www.chartjs.org)** - Simple yet flexible JS charting for designers & developers.
 - **[clsx](https://github.com/lukeed/clsx)**, **[tailwind-merge](https://github.com/dcastil/tailwind-merge)** & **[class-variance-authority](https://cva.style)** - Conditional, conflict-free and variant-driven class names.
 - **[GSAP](https://greensock.com/gsap)** - Professional-grade JS animation for the modern web.
+- **[PDF.js](https://mozilla.github.io/pdf.js)** - A general-purpose, web standards-based platform for parsing PDFs.
 - **[TypeScript](https://www.typescriptlang.org)** - Typed JS at Any Scale.
 - **[Prettier](https://prettier.io)** - Opinionated Code Formatter.
 - **[ESLint](https://eslint.org)** - Pluggable JS linter.
@@ -36,7 +37,7 @@ Run development environment:
 ```bash
 # Install packages
 $ npm install
-# Setup the GH_TOKEN secret (optional, for the stats card)
+# Setup the GH_TOKEN (stats card) and MUSIC_TOKEN (music viewer) secrets (optional)
 $ cp .env.example .env
 # Launch app
 $ npm run dev

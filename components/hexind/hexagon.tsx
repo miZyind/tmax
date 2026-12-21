@@ -52,6 +52,7 @@ export function Hexagon({
 
   useEffect(() => {
     if (!enabled || animate) {
+      timeline?.progress(1);
       bypassTimeline(ref.current, getPos());
     } else if (timeline === null) {
       GSAP.set(ref.current, { ...getPos(BEGIN_GAP), filter: 'brightness(0%)' });

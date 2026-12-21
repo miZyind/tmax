@@ -6,6 +6,7 @@ export const OG_IMAGE_HEIGHT = '630';
 export const MEDIUM_URL = 'https://medium.com/mizyind-singularity';
 export const FACEBOOK_URL = 'https://www.facebook.com/miZyind';
 export const GITHUB_URL = 'https://github.com/miZyind';
+export const MUSIC_PATH = '/music';
 export const STOCK_PRICE_URL = 'https://api-finfo.vndirect.com.vn/v4';
 export const GOLD_PRICE_URL =
   'https://sjc.com.vn/GoldPrice/Services/PriceService.ashx';

@@ -1,0 +1,739 @@
+import { createMetronome } from '@/lib/music/metronome';
+import {
+  TOLERANCE,
+  bandOf,
+  buildTimeline,
+  countBeats,
+  cursorX,
+  eventAt,
+  litAt,
+  loopRange,
+  nearestColumn,
+  rowPads,
+} from '@/lib/music/timeline';
+
+import type { Piece } from '@/lib/music/model';
+import type { Loop, Timeline } from '@/lib/music/timeline';
+
+export interface PlayerState {
+  ready: boolean;
+  failed: boolean;
+  playing: boolean;
+  speed: number;
+  metro: boolean;
+  loop: Loop;
+  picking: boolean;
+  first: number | null;
+  hover: number | null;
+  measure: number;
+  lit: string;
+  wide: boolean;
+}
+
+export interface PlayerParts {
+  audio: HTMLAudioElement;
+  stage: HTMLElement;
+  sheet: HTMLElement;
+  page: HTMLElement;
+  cursor: HTMLElement;
+  keys: HTMLElement;
+  dock: HTMLElement;
+  rail: HTMLElement;
+}
+
+export interface Scale {
+  zoom: number;
+  min: number;
+}
+
+export interface Player {
+  timeline: Timeline;
+  subscribe: (listener: () => void) => () => void;
+  getState: () => PlayerState;
+  getScale: () => Scale;
+  togglePlay: () => void;
+  toggleMetro: () => void;
+  toggleLoop: () => void;
+  back: () => void;
+  slower: () => void;
+  faster: () => void;
+  zoom: (zoom: number) => void;
+  settle: () => void;
+  tap: (measure: number, clientX: number | null) => void;
+  hover: (measure: number, clientX: number) => void;
+  destroy: () => void;
+}
+
+interface Settings {
+  piece: string;
+  zoom: number | null;
+  speed: number;
+  metro: boolean;
+  loop: Loop;
+}
+
+interface View {
+  zoom: number | null;
+  current: number;
+  waiting: boolean;
+  beats: number;
+  followAfter: number;
+  held: boolean;
+  resume: boolean;
+  pinch: number | null;
+  touch: { span: number; zoom: number } | null;
+  frame: number;
+  saving: ReturnType<typeof setTimeout> | undefined;
+  flashing: ReturnType<typeof setTimeout> | undefined;
+}
+
+type Gesture = Event & { scale: number; clientY: number };
+
+export const SPEED_MIN = 0.8;
+export const SPEED_MAX = 1.2;
+
+const SETTINGS_KEY = 'music-settings';
+const MENU_SELECTOR = '[role=dialog]';
+const SLIDER_SELECTOR = 'input[type=range]';
+const HALF = 2;
+const ZOOM_MAX = 1;
+const STAGE_PAD = 12;
+const NARROWEST = 200;
+const SPEED_STEP = 0.05;
+const PIANO_MIN_WIDTH = 832;
+const KEYS_MIN_WIDTH = 320;
+const CURSOR_WIDTH = 0.4;
+const PAUSED_LEAD = 0.08;
+const SEEK_LEAD = 0.06;
+const LOOP_SLACK = 0.02;
+const LOOP_REWIND = 0.5;
+const LOOP_NEAR_END = 0.1;
+const END_SLACK = 0.05;
+const FOLLOW_PAUSE = 2500;
+const FOLLOW_MARGIN = 4;
+const FOLLOW_GAP = 8;
+const TICK = 80;
+const BEAT_FLASH = 110;
+const SAVE_DELAY = 300;
+const WHEEL_LIMIT = 30;
+const WHEEL_LINE = 16;
+const WHEEL_RATE = 0.01;
+const PINCH_FINGERS = 2;
+
+function isLoop(loop: Partial<Loop> | undefined, count: number): loop is Loop {
+  const { on, start, end } = loop ?? {};
+
+  return (
+    typeof on === 'boolean' &&
+    Number.isInteger(start) &&
+    Number.isInteger(end) &&
+    Number(start) >= 0 &&
+    Number(start) <= Number(end) &&
+    Number(end) < count
+  );
+}
+
+function readSettings(piece: string, count: number): Settings {
+  const fallback: Settings = {
+    piece,
+    zoom: null,
+    speed: 1,
+    metro: false,
+    loop: { on: false, start: 0, end: count - 1 },
+  };
+
+  try {
+    const saved = JSON.parse(
+      localStorage.getItem(SETTINGS_KEY) ?? '{}',
+    ) as Partial<Settings>;
+    const { zoom, speed } = saved;
+
+    return {
+      piece,
+      zoom:
+        typeof zoom === 'number' && zoom > 0 && zoom <= ZOOM_MAX ? zoom : null,
+      speed:
+        typeof speed === 'number' && speed >= SPEED_MIN && speed <= SPEED_MAX
+          ? speed
+          : fallback.speed,
+      metro: saved.metro === true,
+      loop:
+        saved.piece === piece && isLoop(saved.loop, count)
+          ? saved.loop
+          : fallback.loop,
+    };
+  } catch {
+    return fallback;
+  }
+}
+
+function writeSettings(settings: Settings) {
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function fingerSpan({ touches }: TouchEvent) {
+  const [first, second] = [touches[0], touches[1]];
+
+  return Math.hypot(
+    first.clientX - second.clientX,
+    first.clientY - second.clientY,
+  );
+}
+
+export function createPlayer(piece: Piece, parts: PlayerParts): Player {
+  const { audio, stage, sheet, page, cursor, keys, dock, rail } = parts;
+  const timeline = buildTimeline(piece);
+  const { events } = timeline;
+  const metronome = createMetronome(timeline.beats);
+  const signature = `${piece.title}:${events.length}:${piece.end}`;
+  const saved = readSettings(signature, events.length);
+  const listeners = new Set<() => void>();
+  const abort = new AbortController();
+  const { signal } = abort;
+  const pads = rowPads(piece);
+  const view: View = {
+    zoom: saved.zoom,
+    current: -1,
+    waiting: false,
+    beats: 0,
+    followAfter: 0,
+    held: false,
+    resume: false,
+    pinch: null,
+    touch: null,
+    frame: 0,
+    saving: undefined,
+    flashing: undefined,
+  };
+  let state: PlayerState = {
+    ready: false,
+    failed: false,
+    playing: false,
+    speed: saved.speed,
+    metro: saved.metro,
+    loop: saved.loop,
+    picking: false,
+    first: null,
+    hover: null,
+    measure: 0,
+    lit: '',
+    wide: false,
+  };
+  let extent: Scale = { zoom: ZOOM_MAX, min: ZOOM_MAX };
+
+  const set = (patch: Partial<PlayerState>) => {
+    const next = { ...state, ...patch };
+    const keysOf = Object.keys(patch) as (keyof PlayerState)[];
+
+    if (keysOf.some((key) => next[key] !== state[key])) {
+      state = next;
+      listeners.forEach((listener) => listener());
+    }
+  };
+  const save = () =>
+    writeSettings({
+      piece: signature,
+      zoom: view.zoom,
+      speed: state.speed,
+      metro: state.metro,
+      loop: state.loop,
+    });
+  const range = () => loopRange(timeline, state.loop);
+  const syncPlaying = () => set({ playing: !audio.paused });
+  const sight = () => {
+    const { top } = stage.getBoundingClientRect();
+    const height = stage.clientHeight - dock.offsetHeight;
+
+    return { top, height, bottom: top + height };
+  };
+  const fitWidth = () =>
+    Math.max(
+      NARROWEST,
+      stage.clientWidth -
+        HALF * STAGE_PAD -
+        (rail.offsetWidth ? rail.offsetWidth + STAGE_PAD : 0),
+    );
+  const moor = (isGliding: boolean) => {
+    const frame = stage.getBoundingClientRect();
+    const edge =
+      Math.max(
+        sheet.getBoundingClientRect().right,
+        keys.getBoundingClientRect().right,
+      ) + STAGE_PAD;
+    const limit = frame.left + stage.clientWidth - rail.offsetWidth - STAGE_PAD;
+
+    rail.style.transition = isGliding ? '' : 'none';
+    rail.style.translate = `${Math.min(edge, limit) - frame.left}px`;
+  };
+  const minZoom = () =>
+    Math.min(
+      ZOOM_MAX,
+      (sight().height - HALF * STAGE_PAD) /
+        ((fitWidth() * piece.height) / piece.width),
+    );
+  const layout = () => {
+    const fit = fitWidth();
+    const min = minZoom();
+    const zoom = Math.max(view.zoom ?? ZOOM_MAX, min);
+    const width = Math.floor(fit * zoom);
+    const keysWidth = Math.min(fit, Math.max(width, KEYS_MIN_WIDTH));
+
+    view.zoom = zoom;
+    sheet.style.width = `${width}px`;
+    sheet.style.marginLeft = `${(fit - width) / HALF}px`;
+    keys.style.width = `${keysWidth}px`;
+    keys.style.translate = '';
+
+    const paper = sheet.getBoundingClientRect();
+    const board = keys.getBoundingClientRect();
+    const shift = (paper.left + paper.right - board.left - board.right) / HALF;
+
+    keys.style.translate = `${shift}px`;
+    set({ wide: keysWidth >= PIANO_MIN_WIDTH });
+
+    if (!view.held) {
+      moor(false);
+    }
+
+    if (zoom !== extent.zoom || min !== extent.min) {
+      extent = { zoom, min };
+      listeners.forEach((listener) => listener());
+    }
+  };
+  const follow = (force: boolean) => {
+    const measure = piece.measures[events[view.current].measure];
+    const paper = page.getBoundingClientRect();
+    const frame = sight();
+    const scale = paper.width / piece.width;
+    const top = paper.top + (measure.y0 - pads.top) * scale;
+    const bottom = paper.top + (measure.y1 + pads.bottom) * scale;
+    const isVisible =
+      top >= frame.top + FOLLOW_MARGIN &&
+      bottom <= frame.bottom - FOLLOW_MARGIN;
+
+    if ((force || performance.now() >= view.followAfter) && !isVisible) {
+      stage.scrollTo({
+        top:
+          stage.scrollTop +
+          top -
+          frame.top -
+          Math.max(FOLLOW_GAP, (frame.height - (bottom - top)) / HALF),
+        behavior: 'smooth',
+      });
+    }
+  };
+  const flash = (strong: boolean) => {
+    cursor.dataset.beat = strong ? 'strong' : 'weak';
+    clearTimeout(view.flashing);
+    view.flashing = setTimeout(
+      () => cursor.removeAttribute('data-beat'),
+      BEAT_FLASH,
+    );
+  };
+  const update = (force: boolean) => {
+    const now = audio.currentTime;
+    const t = now + (audio.paused ? PAUSED_LEAD : 0);
+    const { loop } = state;
+    const isLeadIn =
+      loop.on && t < events[loop.start].t && t >= range().start - LOOP_SLACK;
+    const index = isLeadIn ? loop.start : eventAt(timeline, t);
+    const waiting = t + TOLERANCE < events[0].t;
+    const moved = index !== view.current || waiting !== view.waiting;
+    const half = (piece.noteWidth * CURSOR_WIDTH) / HALF;
+    const x = cursorX(piece, timeline, index, now);
+    const beats = countBeats(timeline, now);
+
+    view.current = index;
+    view.waiting = waiting;
+    cursor.toggleAttribute('data-wait', waiting);
+    Object.assign(
+      cursor.style,
+      bandOf(piece, piece.measures[events[index].measure], x - half, x + half),
+    );
+    set({
+      measure: events[index].measure,
+      lit: litAt(timeline, isLeadIn ? events[index].t : t).join(),
+    });
+
+    if (moved || force) {
+      follow(force);
+    }
+
+    if (state.metro && !audio.paused && beats === view.beats + 1) {
+      flash(timeline.beats[beats - 1].strong);
+      metronome.strike(beats - 1);
+    }
+
+    view.beats = beats;
+  };
+  const seek = (t: number) => {
+    audio.currentTime = Math.max(0, t);
+    update(true);
+  };
+  const seekEvent = (index: number) =>
+    seek(index === 0 ? 0 : events[index].t - SEEK_LEAD);
+  const play = () => {
+    if (state.metro) {
+      metronome.wake();
+    }
+
+    audio.playbackRate = state.speed;
+    audio.play().then(syncPlaying, syncPlaying);
+  };
+  const rewind = () => {
+    const { start, end } = range();
+    const now = audio.currentTime;
+
+    if (
+      state.loop.on &&
+      (now < start - LOOP_REWIND || now >= end - LOOP_NEAR_END)
+    ) {
+      seek(start);
+    } else if (
+      !state.loop.on &&
+      (audio.ended || now >= audio.duration - END_SLACK)
+    ) {
+      audio.currentTime = 0;
+    }
+  };
+  const togglePlay = () => {
+    if (state.ready && audio.paused) {
+      rewind();
+      play();
+    } else if (state.ready) {
+      audio.pause();
+      metronome.cancel();
+      syncPlaying();
+    }
+  };
+  const tick = () => {
+    if (!audio.paused) {
+      if (state.loop.on && audio.currentTime >= range().end) {
+        seek(range().start);
+      }
+
+      update(false);
+
+      if (state.metro) {
+        metronome.schedule(
+          audio.currentTime,
+          audio.playbackRate,
+          countBeats(timeline, audio.currentTime),
+          state.loop.on ? range().end : Infinity,
+        );
+      }
+    }
+  };
+  const animate = () => {
+    tick();
+    view.frame = requestAnimationFrame(animate);
+  };
+  const setSpeed = (speed: number) => {
+    const stepped = Math.round(speed / SPEED_STEP) * SPEED_STEP;
+
+    set({ speed: Math.min(SPEED_MAX, Math.max(SPEED_MIN, stepped)) });
+    audio.playbackRate = state.speed;
+    metronome.cancel();
+    save();
+  };
+  const zoomTo = (zoom: number, clientY: number, isHeld = false) => {
+    const target = Math.min(ZOOM_MAX, Math.max(minZoom(), zoom));
+    const before = sheet.getBoundingClientRect();
+    const ratio = (clientY - before.top) / before.height;
+
+    view.held = isHeld;
+
+    if (target !== view.zoom) {
+      view.zoom = target;
+      layout();
+
+      const after = sheet.getBoundingClientRect();
+
+      stage.scrollTop += after.top + ratio * after.height - clientY;
+      view.followAfter = performance.now() + FOLLOW_PAUSE;
+      clearTimeout(view.saving);
+      view.saving = setTimeout(save, SAVE_DELAY);
+      update(false);
+    }
+  };
+  const nearest = (measure: number, clientX: number) => {
+    const paper = page.getBoundingClientRect();
+    const x = ((clientX - paper.left) / paper.width) * piece.width;
+
+    return timeline.index[measure][nearestColumn(piece.measures[measure], x)];
+  };
+  const endPicking = () => set({ picking: false, first: null, hover: null });
+  const markReady = () => {
+    audio.playbackRate = state.speed;
+    set({ ready: true });
+    update(true);
+  };
+  const holdFollow = () => {
+    view.followAfter = performance.now() + FOLLOW_PAUSE;
+  };
+  const observer = new ResizeObserver(() => {
+    view.held = false;
+    layout();
+    update(false);
+  });
+  const timer = setInterval(tick, TICK);
+
+  audio.addEventListener('loadedmetadata', markReady, { signal });
+  audio.addEventListener('error', () => set({ failed: true }), { signal });
+  audio.addEventListener('play', syncPlaying, { signal });
+  audio.addEventListener('seeking', metronome.cancel, { signal });
+  audio.addEventListener(
+    'pause',
+    () => {
+      metronome.cancel();
+      syncPlaying();
+    },
+    { signal },
+  );
+  audio.addEventListener(
+    'ended',
+    () => {
+      if (state.loop.on) {
+        seek(range().start);
+        play();
+      } else {
+        syncPlaying();
+      }
+    },
+    { signal },
+  );
+  stage.addEventListener(
+    'wheel',
+    (event) => {
+      if (event.ctrlKey || event.metaKey) {
+        const delta = event.deltaMode
+          ? event.deltaY * WHEEL_LINE
+          : event.deltaY;
+        const limited = Math.max(-WHEEL_LIMIT, Math.min(WHEEL_LIMIT, delta));
+
+        event.preventDefault();
+        zoomTo(
+          (view.zoom ?? ZOOM_MAX) * Math.exp(-limited * WHEEL_RATE),
+          event.clientY,
+        );
+      }
+    },
+    { signal, passive: false },
+  );
+  stage.addEventListener(
+    'gesturestart',
+    (event) => {
+      event.preventDefault();
+      view.pinch = view.touch ? null : view.zoom;
+    },
+    { signal },
+  );
+  stage.addEventListener(
+    'gesturechange',
+    (event) => {
+      const { scale, clientY } = event as Gesture;
+
+      event.preventDefault();
+
+      if (view.pinch !== null && !view.touch) {
+        zoomTo(view.pinch * scale, clientY);
+      }
+    },
+    { signal },
+  );
+  stage.addEventListener(
+    'gestureend',
+    (event) => {
+      event.preventDefault();
+      view.pinch = null;
+    },
+    { signal },
+  );
+  stage.addEventListener(
+    'touchstart',
+    (event) => {
+      view.pinch = null;
+      view.touch =
+        event.touches.length === PINCH_FINGERS
+          ? { span: fingerSpan(event), zoom: view.zoom ?? ZOOM_MAX }
+          : null;
+    },
+    { signal, passive: true },
+  );
+  stage.addEventListener(
+    'touchmove',
+    (event) => {
+      if (view.touch && event.touches.length === PINCH_FINGERS) {
+        const [first, second] = [event.touches[0], event.touches[1]];
+
+        event.preventDefault();
+        zoomTo(
+          (view.touch.zoom * fingerSpan(event)) / view.touch.span,
+          (first.clientY + second.clientY) / HALF,
+        );
+      }
+    },
+    { signal, passive: false },
+  );
+
+  for (const type of ['touchend', 'touchcancel'] as const) {
+    stage.addEventListener(
+      type,
+      (event) => {
+        if (event.touches.length < PINCH_FINGERS) {
+          view.touch = null;
+        }
+      },
+      { signal, passive: true },
+    );
+  }
+
+  for (const type of ['wheel', 'touchmove', 'pointerdown']) {
+    stage.addEventListener(type, holdFollow, { signal, passive: true });
+  }
+
+  document.addEventListener(
+    'keydown',
+    (event) => {
+      const steps: Partial<Record<string, number>> = {
+        ArrowLeft: -1,
+        ArrowRight: 1,
+      };
+      const step = steps[event.code];
+      const target = event.target instanceof Element ? event.target : null;
+
+      if (target?.closest(MENU_SELECTOR)) {
+        return;
+      }
+
+      if (event.code === 'Space') {
+        event.preventDefault();
+        togglePlay();
+      } else if (event.code === 'Escape' && state.picking) {
+        endPicking();
+      } else if (
+        typeof step === 'number' &&
+        !target?.matches(SLIDER_SELECTOR)
+      ) {
+        const from = events[Math.max(0, view.current)].measure;
+        const to = Math.min(
+          piece.measures.length - 1,
+          Math.max(0, from + step),
+        );
+
+        seekEvent(timeline.index[to][0]);
+      }
+    },
+    { signal },
+  );
+  observer.observe(stage);
+  observer.observe(dock);
+  observer.observe(rail);
+  layout();
+  update(true);
+  view.frame = requestAnimationFrame(animate);
+
+  if (audio.readyState >= HTMLMediaElement.HAVE_METADATA) {
+    markReady();
+  }
+
+  return {
+    timeline,
+    togglePlay,
+    getState: () => state,
+    getScale: () => extent,
+    subscribe: (listener) => {
+      listeners.add(listener);
+
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    toggleMetro: () => {
+      set({ metro: !state.metro });
+
+      if (state.metro) {
+        metronome.wake();
+      } else {
+        metronome.cancel();
+      }
+
+      save();
+    },
+    toggleLoop: () => {
+      if (state.picking) {
+        endPicking();
+      } else if (state.loop.on) {
+        set({ loop: { ...state.loop, on: false } });
+        save();
+      } else {
+        view.resume = !audio.paused;
+        audio.pause();
+        set({ picking: true, first: null, hover: null });
+      }
+    },
+    back: () => seek(state.loop.on ? range().start : 0),
+    slower: () => setSpeed(state.speed - SPEED_STEP),
+    faster: () => setSpeed(state.speed + SPEED_STEP),
+    zoom: (zoom) => {
+      const { top, height } = sight();
+
+      zoomTo(zoom, top + height / HALF, true);
+    },
+    settle: () => {
+      view.held = false;
+      moor(true);
+    },
+    tap: (measure, clientX) => {
+      const index =
+        clientX === null
+          ? timeline.index[measure][0]
+          : nearest(measure, clientX);
+
+      if (!state.picking) {
+        seekEvent(index);
+      } else if (state.first === null) {
+        set({ first: index });
+      } else {
+        set({
+          loop: {
+            on: true,
+            start: Math.min(state.first, index),
+            end: Math.max(state.first, index),
+          },
+          picking: false,
+          first: null,
+          hover: null,
+        });
+        save();
+        seek(range().start);
+
+        if (view.resume) {
+          play();
+        }
+      }
+    },
+    hover: (measure, clientX) => {
+      if (state.picking) {
+        set({ hover: nearest(measure, clientX) });
+      }
+    },
+    destroy: () => {
+      abort.abort();
+      observer.disconnect();
+      clearInterval(timer);
+      clearTimeout(view.saving);
+      clearTimeout(view.flashing);
+      cancelAnimationFrame(view.frame);
+      audio.pause();
+      metronome.close();
+      listeners.clear();
+    },
+  };
+}

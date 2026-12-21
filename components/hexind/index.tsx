@@ -14,6 +14,7 @@ import {
   FACEBOOK_URL,
   GITHUB_URL,
   MEDIUM_URL,
+  MUSIC_PATH,
 } from '@/lib/constant';
 import { useDialogs, useUnit } from '@/lib/hooks';
 import { AnalyticsIcon } from '@/components/icons/analytics';
@@ -28,6 +29,7 @@ const openInNewTab = (url: string) => () =>
 const onMediumClick = openInNewTab(MEDIUM_URL);
 const onFacebookClick = openInNewTab(FACEBOOK_URL);
 const onGitHubClick = openInNewTab(GITHUB_URL);
+const onMusicClick = openInNewTab(MUSIC_PATH);
 
 export function Hexind() {
   const router = useRouter();
@@ -84,7 +86,7 @@ export function Hexind() {
           </Hexagon>
         </>
       ) : null}
-      <Logo {...props} />
+      <Logo {...props} onClick={onMusicClick} />
     </div>
   );
 }
