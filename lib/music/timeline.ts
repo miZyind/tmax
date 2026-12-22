@@ -114,6 +114,36 @@ export function countBeats({ beats }: Timeline, t: number) {
   return countUpTo(beats, t);
 }
 
+function isStrongBeat(beats: PieceBeat[], index: number) {
+  const first = beats.findIndex((beat) => beat.strong);
+  const bar = beats.findIndex((beat, at) => at > first && beat.strong) - first;
+
+  return index >= 0
+    ? beats[index].strong
+    : first >= 0 && bar > 0 && (((index - first) % bar) + bar) % bar === 0;
+}
+
+export function countIn(
+  { beats }: Timeline,
+  t: number,
+  count: number,
+): PieceBeat[] {
+  const next = beats.findIndex((beat) => beat.t >= t - TOLERANCE);
+  const from = Math.max(0, Math.min(next, beats.length - 1 - count));
+  const to = Math.min(beats.length - 1, from + count);
+
+  if (next < 0 || to <= from) {
+    return [];
+  }
+
+  const length = (beats[to].t - beats[from].t) / (to - from);
+
+  return Array.from({ length: count + 1 }, (_, index) => ({
+    t: beats[next].t - (count - index) * length,
+    strong: isStrongBeat(beats, next - count + index),
+  }));
+}
+
 export function loopRange({ events, end }: Timeline, loop: Loop) {
   const next = loop.end + 1 < events.length ? events[loop.end + 1].t : end;
 

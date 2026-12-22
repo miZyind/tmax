@@ -6,6 +6,7 @@ import { Overlay } from '@/components/music/overlay';
 import { Zoom } from '@/components/music/zoom';
 import { useObjectUrl, usePlayerState, useRail } from '@/lib/music/hooks';
 import { createPlayer } from '@/lib/music/player';
+import { cn } from '@/lib/utils';
 
 import type { StoredPiece } from '@/lib/music/model';
 import type { Player } from '@/lib/music/player';
@@ -91,8 +92,8 @@ export function Viewer({ stored, kept, menu }: Props) {
         aria-label='Score'
         className='h-full touch-pan-x touch-pan-y overflow-auto overscroll-contain [scrollbar-gutter:stable]'
       >
-        <div className='flex min-h-full flex-col'>
-          <div className='flex-1 p-3'>
+        <div className='flex min-h-full w-max min-w-full flex-col'>
+          <div className={cn('flex flex-1 flex-col', !rail && 'justify-end')}>
             <div ref={sheet}>
               <div
                 ref={page}
@@ -115,7 +116,7 @@ export function Viewer({ stored, kept, menu }: Props) {
           </div>
           <footer
             ref={dock}
-            className='sticky bottom-0 z-10 grid justify-items-center bg-background'
+            className='sticky bottom-0 left-0 z-10 grid justify-items-center bg-background'
           >
             {player ? <Notice player={player} kept={kept} /> : null}
             {player && !rail ? (
@@ -123,13 +124,16 @@ export function Viewer({ stored, kept, menu }: Props) {
                 player={player}
                 menu={menu}
                 vertical={false}
-                className='mt-2'
+                className='mt-1.5'
               />
             ) : null}
             <div
               ref={keys}
               aria-hidden='true'
-              className='relative mt-2 box-content flex h-[clamp(52px,11vh,88px)] max-w-full overflow-hidden rounded-t border-t-3 border-popover bg-input pb-[env(safe-area-inset-bottom)]'
+              className={cn(
+                'relative box-content flex h-[clamp(52px,11vh,88px)] max-w-full overflow-hidden rounded-t border-t-3 border-popover bg-input pb-[env(safe-area-inset-bottom)]',
+                rail ? 'mt-2' : 'mt-1.5',
+              )}
             >
               {player ? <Keyboard player={player} /> : null}
             </div>

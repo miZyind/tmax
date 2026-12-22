@@ -4,6 +4,7 @@ import {
   bandOf,
   buildTimeline,
   countBeats,
+  countIn,
   cursorX,
   eventAt,
   litAt,
@@ -80,6 +81,12 @@ interface View {
   followAfter: number;
   held: boolean;
   resume: boolean;
+  count: ReturnType<typeof setTimeout>[];
+  counted: number;
+  origin: number | null;
+  prime: Moment | null;
+  asked: Moment | null;
+  latency: number;
   pinch: number | null;
   touch: { span: number; zoom: number } | null;
   frame: number;
@@ -87,7 +94,17 @@ interface View {
   flashing: ReturnType<typeof setTimeout> | undefined;
 }
 
-type Gesture = Event & { scale: number; clientY: number };
+type Gesture = Event & { scale: number; clientX: number; clientY: number };
+
+interface Spot {
+  x: number;
+  y: number;
+}
+
+interface Moment {
+  wall: number;
+  position: number;
+}
 
 export const SPEED_MIN = 0.8;
 export const SPEED_MAX = 1.2;
@@ -96,7 +113,8 @@ const SETTINGS_KEY = 'music-settings';
 const MENU_SELECTOR = '[role=dialog]';
 const SLIDER_SELECTOR = 'input[type=range]';
 const HALF = 2;
-const ZOOM_MAX = 1;
+const ZOOM_FIT = 1;
+const READABLE_WIDTH = 1280;
 const STAGE_PAD = 12;
 const NARROWEST = 200;
 const SPEED_STEP = 0.05;
@@ -119,6 +137,12 @@ const WHEEL_LIMIT = 30;
 const WHEEL_LINE = 16;
 const WHEEL_RATE = 0.01;
 const PINCH_FINGERS = 2;
+const COUNT_IN = 3;
+const START_LATENCY = 0.05;
+const LATENCY_LIMIT = 0.3;
+const LATENCY_SETTLE = 0.5;
+const PRIME_LIMIT = 1;
+const MILLISECONDS = 1000;
 
 function isLoop(loop: Partial<Loop> | undefined, count: number): loop is Loop {
   const { on, start, end } = loop ?? {};
@@ -151,7 +175,9 @@ function readSettings(piece: string, count: number): Settings {
     return {
       piece,
       zoom:
-        typeof zoom === 'number' && zoom > 0 && zoom <= ZOOM_MAX ? zoom : null,
+        typeof zoom === 'number' && Number.isFinite(zoom) && zoom > 0
+          ? zoom
+          : null,
       speed:
         typeof speed === 'number' && speed >= SPEED_MIN && speed <= SPEED_MAX
           ? speed
@@ -205,6 +231,12 @@ export function createPlayer(piece: Piece, parts: PlayerParts): Player {
     followAfter: 0,
     held: false,
     resume: false,
+    count: [],
+    counted: -1,
+    origin: null,
+    prime: null,
+    asked: null,
+    latency: START_LATENCY,
     pinch: null,
     touch: null,
     frame: 0,
@@ -225,7 +257,7 @@ export function createPlayer(piece: Piece, parts: PlayerParts): Player {
     lit: '',
     wide: false,
   };
-  let extent: Scale = { zoom: ZOOM_MAX, min: ZOOM_MAX };
+  let extent: Scale = { zoom: ZOOM_FIT, min: ZOOM_FIT };
 
   const set = (patch: Partial<PlayerState>) => {
     const next = { ...state, ...patch };
@@ -245,13 +277,28 @@ export function createPlayer(piece: Piece, parts: PlayerParts): Player {
       loop: state.loop,
     });
   const range = () => loopRange(timeline, state.loop);
-  const syncPlaying = () => set({ playing: !audio.paused });
+  const isCounting = () => view.count.length > 0 || view.prime !== null;
+  const isActive = () => !audio.paused || isCounting();
+  const moment = (): Moment => ({
+    wall: performance.now(),
+    position: audio.currentTime,
+  });
+  const syncPlaying = () => set({ playing: isActive() });
   const sight = () => {
-    const { top } = stage.getBoundingClientRect();
+    const { top, left } = stage.getBoundingClientRect();
+    const width = stage.clientWidth;
     const height = stage.clientHeight - dock.offsetHeight;
 
-    return { top, height, bottom: top + height };
+    return {
+      top,
+      left,
+      width,
+      height,
+      right: left + width,
+      bottom: top + height,
+    };
   };
+  const foot = () => (rail.offsetWidth ? STAGE_PAD : 0);
   const fitWidth = () =>
     Math.max(
       NARROWEST,
@@ -273,26 +320,35 @@ export function createPlayer(piece: Piece, parts: PlayerParts): Player {
   };
   const minZoom = () =>
     Math.min(
-      ZOOM_MAX,
-      (sight().height - HALF * STAGE_PAD) /
+      ZOOM_FIT,
+      (sight().height - STAGE_PAD - foot()) /
         ((fitWidth() * piece.height) / piece.width),
     );
+  const maxZoom = () =>
+    rail.offsetWidth
+      ? ZOOM_FIT
+      : Math.max(ZOOM_FIT, READABLE_WIDTH / fitWidth());
   const layout = () => {
     const fit = fitWidth();
     const min = minZoom();
-    const zoom = Math.max(view.zoom ?? ZOOM_MAX, min);
+    const zoom = Math.min(maxZoom(), Math.max(view.zoom ?? ZOOM_FIT, min));
     const width = Math.floor(fit * zoom);
     const keysWidth = Math.min(fit, Math.max(width, KEYS_MIN_WIDTH));
+    const inset = STAGE_PAD + Math.max(0, fit - width) / HALF;
 
     view.zoom = zoom;
     sheet.style.width = `${width}px`;
-    sheet.style.marginLeft = `${(fit - width) / HALF}px`;
+    sheet.style.margin = `${STAGE_PAD}px ${STAGE_PAD}px ${foot()}px ${inset}px`;
+    dock.style.width = `${stage.clientWidth}px`;
     keys.style.width = `${keysWidth}px`;
     keys.style.translate = '';
 
     const paper = sheet.getBoundingClientRect();
     const board = keys.getBoundingClientRect();
-    const shift = (paper.left + paper.right - board.left - board.right) / HALF;
+    const shift =
+      width > fit
+        ? 0
+        : (paper.left + paper.right - board.left - board.right) / HALF;
 
     keys.style.translate = `${shift}px`;
     set({ wide: keysWidth >= PIANO_MIN_WIDTH });
@@ -313,17 +369,27 @@ export function createPlayer(piece: Piece, parts: PlayerParts): Player {
     const scale = paper.width / piece.width;
     const top = paper.top + (measure.y0 - pads.top) * scale;
     const bottom = paper.top + (measure.y1 + pads.bottom) * scale;
-    const isVisible =
+    const left = paper.left + measure.x0 * scale;
+    const right = paper.left + measure.x1 * scale;
+    const isInRow =
       top >= frame.top + FOLLOW_MARGIN &&
       bottom <= frame.bottom - FOLLOW_MARGIN;
+    const isInColumn =
+      left >= frame.left + FOLLOW_MARGIN &&
+      right <= frame.right - FOLLOW_MARGIN;
+    const isDue = force || performance.now() >= view.followAfter;
 
-    if ((force || performance.now() >= view.followAfter) && !isVisible) {
+    if (isDue && !(isInRow && isInColumn)) {
       stage.scrollTo({
-        top:
-          stage.scrollTop +
-          top -
-          frame.top -
-          Math.max(FOLLOW_GAP, (frame.height - (bottom - top)) / HALF),
+        top: isInRow
+          ? stage.scrollTop
+          : stage.scrollTop +
+            top -
+            frame.top -
+            Math.max(FOLLOW_GAP, (frame.height - (bottom - top)) / HALF),
+        left: isInColumn
+          ? stage.scrollLeft
+          : stage.scrollLeft + left - frame.left - FOLLOW_GAP,
         behavior: 'smooth',
       });
     }
@@ -365,19 +431,22 @@ export function createPlayer(piece: Piece, parts: PlayerParts): Player {
       follow(force);
     }
 
-    if (state.metro && !audio.paused && beats === view.beats + 1) {
+    if (
+      state.metro &&
+      !audio.paused &&
+      beats === view.beats + 1 &&
+      beats - 1 !== view.counted
+    ) {
       flash(timeline.beats[beats - 1].strong);
       metronome.strike(beats - 1);
     }
 
+    if (beats > view.counted) {
+      view.counted = -1;
+    }
+
     view.beats = beats;
   };
-  const seek = (t: number) => {
-    audio.currentTime = Math.max(0, t);
-    update(true);
-  };
-  const seekEvent = (index: number) =>
-    seek(index === 0 ? 0 : events[index].t - SEEK_LEAD);
   const play = () => {
     if (state.metro) {
       metronome.wake();
@@ -386,6 +455,118 @@ export function createPlayer(piece: Piece, parts: PlayerParts): Player {
     audio.playbackRate = state.speed;
     audio.play().then(syncPlaying, syncPlaying);
   };
+  const forget = () => {
+    view.asked = null;
+  };
+  const gauge = () => {
+    const { asked } = view;
+    const waited = asked ? (performance.now() - asked.wall) / MILLISECONDS : 0;
+
+    if (asked && waited >= LATENCY_SETTLE) {
+      const played = (audio.currentTime - asked.position) / audio.playbackRate;
+      const latency = Math.min(LATENCY_LIMIT, Math.max(0, waited - played));
+
+      view.latency = (view.latency + latency) / HALF;
+      view.asked = null;
+    }
+  };
+  const quit = () => {
+    if (view.origin !== null && (view.prime || audio.paused)) {
+      audio.currentTime = view.origin;
+    }
+
+    view.origin = null;
+    view.count.forEach(clearTimeout);
+    view.count = [];
+    view.counted = -1;
+    view.prime = null;
+    view.asked = null;
+    audio.muted = false;
+    metronome.hush();
+  };
+  const halt = () => {
+    quit();
+    audio.pause();
+    metronome.cancel();
+    syncPlaying();
+  };
+  const count = () => {
+    const now = audio.currentTime;
+    const rate = state.speed;
+    const beats = countIn(timeline, now, COUNT_IN);
+    const delay = beats.length
+      ? Math.max(0, (now - beats[0].t) / rate - view.latency)
+      : 0;
+    const clicks = beats.map(({ t, strong }) => ({
+      strong,
+      after: delay + view.latency + (t - now) / rate,
+    }));
+    const last = Math.max(delay, ...clicks.map(({ after }) => after));
+
+    view.counted = beats.length
+      ? countBeats(timeline, beats[COUNT_IN].t) - 1
+      : -1;
+    metronome.count(clicks);
+    view.count = [
+      ...clicks.map(({ after, strong }) =>
+        setTimeout(() => flash(strong), after * MILLISECONDS),
+      ),
+      setTimeout(() => {
+        view.origin = null;
+        view.asked = moment();
+        play();
+      }, delay * MILLISECONDS),
+      setTimeout(() => {
+        view.count = [];
+        syncPlaying();
+      }, last * MILLISECONDS),
+    ];
+    syncPlaying();
+  };
+  const warm = ({ wall, position }: Moment) => {
+    const isLate = performance.now() - wall >= PRIME_LIMIT * MILLISECONDS;
+
+    if (audio.paused || isLate || audio.currentTime > position) {
+      view.prime = null;
+      audio.pause();
+      audio.muted = false;
+      count();
+    }
+  };
+  const begin = () => {
+    if (state.metro && countIn(timeline, audio.currentTime, COUNT_IN).length) {
+      metronome.wake();
+      view.origin = audio.currentTime;
+      view.prime = moment();
+      audio.muted = true;
+      audio.playbackRate = state.speed;
+      audio.play().then(syncPlaying, syncPlaying);
+    } else {
+      play();
+    }
+  };
+  const recount = (change: () => void) => {
+    const isRestarting = isCounting();
+
+    if (isRestarting) {
+      quit();
+      audio.pause();
+    }
+
+    change();
+
+    if (isRestarting) {
+      begin();
+    }
+  };
+  const seek = (t: number) =>
+    recount(() => {
+      forget();
+      audio.currentTime = Math.max(0, t);
+      update(true);
+    });
+  const seekEvent = (index: number) =>
+    seek(index === 0 ? 0 : events[index].t - SEEK_LEAD);
   const rewind = () => {
     const { start, end } = range();
     const now = audio.currentTime;
@@ -403,28 +584,29 @@ export function createPlayer(piece: Piece, parts: PlayerParts): Player {
     }
   };
   const togglePlay = () => {
-    if (state.ready && audio.paused) {
-      rewind();
-      play();
+    if (state.ready && isActive()) {
+      halt();
     } else if (state.ready) {
-      audio.pause();
-      metronome.cancel();
-      syncPlaying();
+      rewind();
+      begin();
     }
   };
   const tick = () => {
-    if (!audio.paused) {
+    if (view.prime) {
+      warm(view.prime);
+    } else if (!audio.paused) {
       if (state.loop.on && audio.currentTime >= range().end) {
         seek(range().start);
       }
 
       update(false);
+      gauge();
 
       if (state.metro) {
         metronome.schedule(
           audio.currentTime,
           audio.playbackRate,
-          countBeats(timeline, audio.currentTime),
+          Math.max(countBeats(timeline, audio.currentTime), view.counted + 1),
           state.loop.on ? range().end : Infinity,
         );
       }
@@ -437,15 +619,19 @@ export function createPlayer(piece: Piece, parts: PlayerParts): Player {
   const setSpeed = (speed: number) => {
     const stepped = Math.round(speed / SPEED_STEP) * SPEED_STEP;
 
-    set({ speed: Math.min(SPEED_MAX, Math.max(SPEED_MIN, stepped)) });
-    audio.playbackRate = state.speed;
-    metronome.cancel();
-    save();
+    recount(() => {
+      set({ speed: Math.min(SPEED_MAX, Math.max(SPEED_MIN, stepped)) });
+      audio.playbackRate = state.speed;
+      metronome.cancel();
+      forget();
+      save();
+    });
   };
-  const zoomTo = (zoom: number, clientY: number, isHeld = false) => {
-    const target = Math.min(ZOOM_MAX, Math.max(minZoom(), zoom));
+  const zoomTo = (zoom: number, spot: Spot, isHeld = false) => {
+    const target = Math.min(maxZoom(), Math.max(minZoom(), zoom));
     const before = sheet.getBoundingClientRect();
-    const ratio = (clientY - before.top) / before.height;
+    const across = (spot.x - before.left) / before.width;
+    const down = (spot.y - before.top) / before.height;
 
     view.held = isHeld;
 
@@ -455,7 +641,8 @@ export function createPlayer(piece: Piece, parts: PlayerParts): Player {
 
       const after = sheet.getBoundingClientRect();
 
-      stage.scrollTop += after.top + ratio * after.height - clientY;
+      stage.scrollLeft += after.left + across * after.width - spot.x;
+      stage.scrollTop += after.top + down * after.height - spot.y;
       view.followAfter = performance.now() + FOLLOW_PAUSE;
       clearTimeout(view.saving);
       view.saving = setTimeout(save, SAVE_DELAY);
@@ -488,6 +675,11 @@ export function createPlayer(piece: Piece, parts: PlayerParts): Player {
   audio.addEventListener('error', () => set({ failed: true }), { signal });
   audio.addEventListener('play', syncPlaying, { signal });
   audio.addEventListener('seeking', metronome.cancel, { signal });
+
+  for (const type of ['seeking', 'waiting', 'pause']) {
+    audio.addEventListener(type, forget, { signal });
+  }
+
   audio.addEventListener(
     'pause',
     () => {
@@ -518,10 +710,10 @@ export function createPlayer(piece: Piece, parts: PlayerParts): Player {
         const limited = Math.max(-WHEEL_LIMIT, Math.min(WHEEL_LIMIT, delta));
 
         event.preventDefault();
-        zoomTo(
-          (view.zoom ?? ZOOM_MAX) * Math.exp(-limited * WHEEL_RATE),
-          event.clientY,
-        );
+        zoomTo((view.zoom ?? ZOOM_FIT) * Math.exp(-limited * WHEEL_RATE), {
+          x: event.clientX,
+          y: event.clientY,
+        });
       }
     },
     { signal, passive: false },
@@ -537,12 +729,12 @@ export function createPlayer(piece: Piece, parts: PlayerParts): Player {
   stage.addEventListener(
     'gesturechange',
     (event) => {
-      const { scale, clientY } = event as Gesture;
+      const { scale, clientX, clientY } = event as Gesture;
 
       event.preventDefault();
 
       if (view.pinch !== null && !view.touch) {
-        zoomTo(view.pinch * scale, clientY);
+        zoomTo(view.pinch * scale, { x: clientX, y: clientY });
       }
     },
     { signal },
@@ -561,7 +753,7 @@ export function createPlayer(piece: Piece, parts: PlayerParts): Player {
       view.pinch = null;
       view.touch =
         event.touches.length === PINCH_FINGERS
-          ? { span: fingerSpan(event), zoom: view.zoom ?? ZOOM_MAX }
+          ? { span: fingerSpan(event), zoom: view.zoom ?? ZOOM_FIT }
           : null;
     },
     { signal, passive: true },
@@ -573,10 +765,10 @@ export function createPlayer(piece: Piece, parts: PlayerParts): Player {
         const [first, second] = [event.touches[0], event.touches[1]];
 
         event.preventDefault();
-        zoomTo(
-          (view.touch.zoom * fingerSpan(event)) / view.touch.span,
-          (first.clientY + second.clientY) / HALF,
-        );
+        zoomTo((view.touch.zoom * fingerSpan(event)) / view.touch.span, {
+          x: (first.clientX + second.clientX) / HALF,
+          y: (first.clientY + second.clientY) / HALF,
+        });
       }
     },
     { signal, passive: false },
@@ -664,6 +856,11 @@ export function createPlayer(piece: Piece, parts: PlayerParts): Player {
         metronome.cancel();
       }
 
+      if (isCounting()) {
+        quit();
+        play();
+      }
+
       save();
     },
     toggleLoop: () => {
@@ -673,8 +870,8 @@ export function createPlayer(piece: Piece, parts: PlayerParts): Player {
         set({ loop: { ...state.loop, on: false } });
         save();
       } else {
-        view.resume = !audio.paused;
-        audio.pause();
+        view.resume = isActive();
+        halt();
         set({ picking: true, first: null, hover: null });
       }
     },
@@ -682,9 +879,9 @@ export function createPlayer(piece: Piece, parts: PlayerParts): Player {
     slower: () => setSpeed(state.speed - SPEED_STEP),
     faster: () => setSpeed(state.speed + SPEED_STEP),
     zoom: (zoom) => {
-      const { top, height } = sight();
+      const { top, left, width, height } = sight();
 
-      zoomTo(zoom, top + height / HALF, true);
+      zoomTo(zoom, { x: left + width / HALF, y: top + height / HALF }, true);
     },
     settle: () => {
       view.held = false;
@@ -715,7 +912,7 @@ export function createPlayer(piece: Piece, parts: PlayerParts): Player {
         seek(range().start);
 
         if (view.resume) {
-          play();
+          begin();
         }
       }
     },
@@ -731,6 +928,7 @@ export function createPlayer(piece: Piece, parts: PlayerParts): Player {
       clearTimeout(view.saving);
       clearTimeout(view.flashing);
       cancelAnimationFrame(view.frame);
+      quit();
       audio.pause();
       metronome.close();
       listeners.clear();

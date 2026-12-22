@@ -1,8 +1,15 @@
 import type { PieceBeat } from '@/lib/music/model';
 
+export interface Count {
+  after: number;
+  strong: boolean;
+}
+
 export interface Metronome {
   wake: () => void;
   cancel: () => void;
+  count: (clicks: Count[]) => void;
+  hush: () => void;
   schedule: (now: number, rate: number, first: number, stop: number) => void;
   strike: (index: number) => void;
   close: () => void;
@@ -37,8 +44,17 @@ function click(audio: AudioContext, when: number, strong: boolean) {
   return oscillator;
 }
 
+function silence(oscillators: Iterable<OscillatorNode>) {
+  for (const oscillator of oscillators) {
+    oscillator.onended = null;
+    oscillator.stop();
+    oscillator.disconnect();
+  }
+}
+
 export function createMetronome(beats: PieceBeat[]): Metronome {
   const pending = new Map<number, OscillatorNode>();
+  const counted = new Set<OscillatorNode>();
   const clock = { media: -1, wall: 0, steady: 0 };
   let context: AudioContext | null = null;
 
@@ -67,18 +83,29 @@ export function createMetronome(beats: PieceBeat[]): Metronome {
   };
   const cancel = () => {
     clock.steady = 0;
-
-    for (const oscillator of pending.values()) {
-      oscillator.onended = null;
-      oscillator.stop();
-      oscillator.disconnect();
-    }
-
+    silence(pending.values());
     pending.clear();
+  };
+  const hush = () => {
+    silence(counted);
+    counted.clear();
   };
 
   return {
     cancel,
+    hush,
+    count: (clicks) => {
+      const audio = context;
+
+      if (audio) {
+        for (const { after, strong } of clicks) {
+          const oscillator = click(audio, audio.currentTime + after, strong);
+
+          oscillator.onended = () => counted.delete(oscillator);
+          counted.add(oscillator);
+        }
+      }
+    },
     wake: () => {
       context ??= new AudioContext();
 
@@ -110,6 +137,7 @@ export function createMetronome(beats: PieceBeat[]): Metronome {
     },
     close: () => {
       cancel();
+      hush();
       void context?.close();
       context = null;
     },
