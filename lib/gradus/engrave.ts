@@ -4,9 +4,10 @@ import {
   UNIT,
   isPedal,
   isUpright,
+  middleOf,
   zoneOf,
-} from '@/lib/music/layout';
-import { ScoreError } from '@/lib/music/model';
+} from '@/lib/gradus/layout';
+import { ScoreError } from '@/lib/gradus/model';
 
 import type {
   Engraving,
@@ -19,7 +20,7 @@ import type {
   Shape,
   StaffSystem,
   Tie,
-} from '@/lib/music/model';
+} from '@/lib/gradus/model';
 
 type Anchor = [number, number];
 
@@ -293,6 +294,12 @@ function glyphShift(placement: Placement, glyph: Glyph) {
           : columnNear(placement, centre, -OTHER_REACH, OTHER_REACH);
 
   return column ? column[1] - column[0] : mapX(placement, centre) - centre;
+}
+
+function numberShift(placement: Placement, { x, advance }: Glyph) {
+  const centre = x + advance / HALF;
+
+  return mapX(placement, centre) - centre;
 }
 
 function mapPoints(placement: Placement, shape: Shape, pedal: boolean) {
@@ -598,10 +605,11 @@ function planRows(layout: Layout, hasPickup: boolean): Plan {
 }
 
 function liftsOf(layout: Layout) {
-  const gaps = layout.systems
-    .slice(1)
-    .filter((system, index) => system.page === layout.systems[index].page)
-    .map((system, index) => system.y0 - layout.systems[index].y1);
+  const gaps = layout.systems.slice(1).flatMap((system, index) => {
+    const previous = layout.systems[index];
+
+    return previous.page === system.page ? [system.y0 - previous.y1] : [];
+  });
   const gap = gaps.length ? median(gaps) : SYSTEM_GAP;
   const lifts: number[] = [];
 
@@ -622,7 +630,8 @@ function headerOf(source: ScoreSource, layout: Layout) {
   const [page] = source.pages;
   const right = Math.max(...layout.measures.map((measure) => measure.x1));
   const text = page.glyphs.filter(
-    (glyph) => glyph.font !== layout.musicFont && glyph.y < layout.headerLimit,
+    (glyph) =>
+      glyph.font !== layout.notationFont && glyph.y < layout.headerLimit,
   );
   const largest = Math.max(0, ...text.map((glyph) => glyph.size));
   const title = text
@@ -663,17 +672,13 @@ function contentTop(source: ScoreSource, layout: Layout) {
   const tops = [
     first.y0,
     ...page.shapes
-      .filter(
-        (shape) =>
-          zoneOf(layout, first.page, (shape.top + shape.bottom) / HALF) ===
-          first,
-      )
+      .filter((shape) => zoneOf(layout, first.page, middleOf(shape)) === first)
       .map((shape) => shape.top),
     ...page.glyphs
       .filter(
         (glyph) =>
-          glyph.font === layout.musicFont &&
-          zoneOf(layout, first.page, glyph.y) === first,
+          glyph.font === layout.notationFont &&
+          zoneOf(layout, first.page, [glyph.x, glyph.y]) === first,
       )
       .map((glyph) => glyph.y - SPACE),
   ];
@@ -685,10 +690,7 @@ function contentBottom(source: ScoreSource, layout: Layout) {
   const last = layout.systems[layout.systems.length - 1];
   const page = source.pages[last.page];
   const bottoms = page.shapes
-    .filter(
-      (shape) =>
-        zoneOf(layout, last.page, (shape.top + shape.bottom) / HALF) === last,
-    )
+    .filter((shape) => zoneOf(layout, last.page, middleOf(shape)) === last)
     .map((shape) => shape.bottom);
 
   return Math.max(last.y1, ...bottoms);
@@ -699,6 +701,7 @@ export function engrave(
   layout: Layout,
   hasPickup: boolean,
   ties: Tie[] = [],
+  numbers: Glyph[] = [],
 ): Engraving {
   const { systems, measures } = layout;
   const header = headerOf(source, layout);
@@ -821,8 +824,7 @@ export function engrave(
     source.pages[system.page].shapes.filter(
       (shape) =>
         isArc(shape) &&
-        zoneOf(layout, system.page, (shape.top + shape.bottom) / HALF) ===
-          system &&
+        zoneOf(layout, system.page, middleOf(shape)) === system &&
         !isPedal(layout, system, shape),
     );
 
@@ -889,7 +891,7 @@ export function engrave(
 
   source.pages.forEach((page, index) => {
     for (const shape of page.shapes) {
-      const system = zoneOf(layout, index, (shape.top + shape.bottom) / HALF);
+      const system = zoneOf(layout, index, middleOf(shape));
 
       if (system && !joined.has(shape)) {
         body.push(
@@ -903,13 +905,18 @@ export function engrave(
     }
 
     for (const glyph of page.glyphs) {
-      const system = zoneOf(layout, index, glyph.y);
+      const system = zoneOf(layout, index, [glyph.x, glyph.y]);
       const placement = system ? placementOf(rows[system.index], glyph) : null;
-      const isMusic =
-        glyph.font === layout.musicFont && !within(glyph.code, DYNAMICS);
+      const isNotation =
+        glyph.font === layout.notationFont && !within(glyph.code, DYNAMICS);
+      const isNumber = numbers.includes(glyph);
 
-      if (isMusic && system && placement) {
-        const x = glyph.x + glyphShift(placement, glyph);
+      if ((isNotation || isNumber) && system && placement) {
+        const x =
+          glyph.x +
+          (isNumber
+            ? numberShift(placement, glyph)
+            : glyphShift(placement, glyph));
         const y = glyph.y + placement.yShift(glyph.y);
 
         stamp(glyph, x, y);

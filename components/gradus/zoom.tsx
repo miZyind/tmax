@@ -1,11 +1,11 @@
 import { ZoomIn } from 'lucide-react';
 
-import { BAR_ICON, BAR_SHELL } from '@/components/music/controls';
+import { BAR_ICON, BAR_SHELL } from '@/components/gradus/controls';
 import { Slider } from '@/components/ui/slider';
-import { useScale } from '@/lib/music/hooks';
+import { useScale } from '@/lib/gradus/hooks';
 import { cn } from '@/lib/utils';
 
-import type { Player } from '@/lib/music/player';
+import type { Player } from '@/lib/gradus/player';
 
 interface Props {
   player: Player;
@@ -25,7 +25,7 @@ export function Zoom({ player, className }: Props) {
       aria-label='Zoom'
       className={cn(
         BAR_SHELL,
-        'flex w-13 flex-col items-center gap-2.5 py-3 text-music-tint',
+        'flex w-13 flex-col items-center gap-2.5 py-3 text-gradus-tint',
         className,
       )}
     >
@@ -33,7 +33,7 @@ export function Zoom({ player, className }: Props) {
       <Slider
         label='Zoom'
         orientation='vertical'
-        className='h-24 text-music-tint'
+        className='h-24 text-gradus-tint'
         min={Math.min(low, PERCENT - 1)}
         max={PERCENT}
         value={percent}

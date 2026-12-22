@@ -1,4 +1,4 @@
-import { createMetronome } from '@/lib/music/metronome';
+import { createMetronome } from '@/lib/gradus/metronome';
 import {
   TOLERANCE,
   bandOf,
@@ -11,10 +11,10 @@ import {
   loopRange,
   nearestColumn,
   rowPads,
-} from '@/lib/music/timeline';
+} from '@/lib/gradus/timeline';
 
-import type { Piece } from '@/lib/music/model';
-import type { Loop, Timeline } from '@/lib/music/timeline';
+import type { Piece } from '@/lib/gradus/model';
+import type { Loop, Timeline } from '@/lib/gradus/timeline';
 
 export interface PlayerState {
   ready: boolean;
@@ -22,6 +22,7 @@ export interface PlayerState {
   playing: boolean;
   speed: number;
   metro: boolean;
+  solo: boolean;
   loop: Loop;
   picking: boolean;
   first: number | null;
@@ -29,6 +30,7 @@ export interface PlayerState {
   measure: number;
   lit: string;
   wide: boolean;
+  countdown: number | null;
 }
 
 export interface PlayerParts {
@@ -40,6 +42,7 @@ export interface PlayerParts {
   keys: HTMLElement;
   dock: HTMLElement;
   rail: HTMLElement;
+  veil: HTMLElement;
 }
 
 export interface Scale {
@@ -70,6 +73,7 @@ interface Settings {
   zoom: number | null;
   speed: number;
   metro: boolean;
+  solo: boolean;
   loop: Loop;
 }
 
@@ -78,6 +82,8 @@ interface View {
   current: number;
   waiting: boolean;
   beats: number;
+  ahead: number;
+  pan: Pan | null;
   followAfter: number;
   held: boolean;
   resume: boolean;
@@ -106,10 +112,21 @@ interface Moment {
   position: number;
 }
 
+interface Corner {
+  left: number;
+  top: number;
+}
+
+interface Pan {
+  from: Corner;
+  to: Corner;
+  start: number;
+}
+
 export const SPEED_MIN = 0.8;
 export const SPEED_MAX = 1.2;
 
-const SETTINGS_KEY = 'music-settings';
+const SETTINGS_KEY = 'gradus-settings';
 const MENU_SELECTOR = '[role=dialog]';
 const SLIDER_SELECTOR = 'input[type=range]';
 const HALF = 2;
@@ -130,6 +147,9 @@ const END_SLACK = 0.05;
 const FOLLOW_PAUSE = 2500;
 const FOLLOW_MARGIN = 4;
 const FOLLOW_GAP = 8;
+const PAN_TIME = 200;
+const PAN_LEAD = 0.3;
+const PAN_EASE = 3;
 const TICK = 80;
 const BEAT_FLASH = 110;
 const SAVE_DELAY = 300;
@@ -163,6 +183,7 @@ function readSettings(piece: string, count: number): Settings {
     zoom: null,
     speed: 1,
     metro: false,
+    solo: false,
     loop: { on: false, start: 0, end: count - 1 },
   };
 
@@ -183,6 +204,7 @@ function readSettings(piece: string, count: number): Settings {
           ? speed
           : fallback.speed,
       metro: saved.metro === true,
+      solo: saved.metro === true && saved.solo === true,
       loop:
         saved.piece === piece && isLoop(saved.loop, count)
           ? saved.loop
@@ -212,8 +234,47 @@ function fingerSpan({ touches }: TouchEvent) {
   );
 }
 
+export function createIdlePlayer(): Player {
+  const state: PlayerState = {
+    ready: false,
+    failed: false,
+    playing: false,
+    speed: 1,
+    metro: false,
+    solo: false,
+    loop: { on: false, start: 0, end: 0 },
+    picking: false,
+    first: null,
+    hover: null,
+    measure: 0,
+    lit: '',
+    wide: true,
+    countdown: null,
+  };
+  const scale: Scale = { zoom: ZOOM_FIT, min: ZOOM_FIT };
+  const idle = () => undefined;
+
+  return {
+    timeline: { events: [], index: [], beats: [], notes: [], end: 0 },
+    subscribe: () => idle,
+    getState: () => state,
+    getScale: () => scale,
+    togglePlay: idle,
+    toggleMetro: idle,
+    toggleLoop: idle,
+    back: idle,
+    slower: idle,
+    faster: idle,
+    zoom: idle,
+    settle: idle,
+    tap: idle,
+    hover: idle,
+    destroy: idle,
+  };
+}
+
 export function createPlayer(piece: Piece, parts: PlayerParts): Player {
-  const { audio, stage, sheet, page, cursor, keys, dock, rail } = parts;
+  const { audio, stage, sheet, page, cursor, keys, dock, rail, veil } = parts;
   const timeline = buildTimeline(piece);
   const { events } = timeline;
   const metronome = createMetronome(timeline.beats);
@@ -228,6 +289,8 @@ export function createPlayer(piece: Piece, parts: PlayerParts): Player {
     current: -1,
     waiting: false,
     beats: 0,
+    ahead: 0,
+    pan: null,
     followAfter: 0,
     held: false,
     resume: false,
@@ -249,6 +312,7 @@ export function createPlayer(piece: Piece, parts: PlayerParts): Player {
     playing: false,
     speed: saved.speed,
     metro: saved.metro,
+    solo: saved.solo,
     loop: saved.loop,
     picking: false,
     first: null,
@@ -256,6 +320,7 @@ export function createPlayer(piece: Piece, parts: PlayerParts): Player {
     measure: 0,
     lit: '',
     wide: false,
+    countdown: null,
   };
   let extent: Scale = { zoom: ZOOM_FIT, min: ZOOM_FIT };
 
@@ -274,6 +339,7 @@ export function createPlayer(piece: Piece, parts: PlayerParts): Player {
       zoom: view.zoom,
       speed: state.speed,
       metro: state.metro,
+      solo: state.solo,
       loop: state.loop,
     });
   const range = () => loopRange(timeline, state.loop);
@@ -337,6 +403,7 @@ export function createPlayer(piece: Piece, parts: PlayerParts): Player {
     const inset = STAGE_PAD + Math.max(0, fit - width) / HALF;
 
     view.zoom = zoom;
+    view.pan = null;
     sheet.style.width = `${width}px`;
     sheet.style.margin = `${STAGE_PAD}px ${STAGE_PAD}px ${foot()}px ${inset}px`;
     dock.style.width = `${stage.clientWidth}px`;
@@ -362,15 +429,53 @@ export function createPlayer(piece: Piece, parts: PlayerParts): Player {
       listeners.forEach((listener) => listener());
     }
   };
+  const glide = ({ left, top }: Corner) => {
+    const from = { left: stage.scrollLeft, top: stage.scrollTop };
+    const to = {
+      left: Math.max(0, Math.min(left, stage.scrollWidth - stage.clientWidth)),
+      top: Math.max(0, Math.min(top, stage.scrollHeight - stage.clientHeight)),
+    };
+    const isUnderWay =
+      view.pan !== null &&
+      Math.abs(view.pan.to.left - to.left) < 1 &&
+      Math.abs(view.pan.to.top - to.top) < 1;
+
+    if (!isUnderWay) {
+      view.pan = { from, to, start: performance.now() };
+    }
+  };
+  const pan = () => {
+    if (view.pan) {
+      const { from, to, start } = view.pan;
+      const progress = Math.min(1, (performance.now() - start) / PAN_TIME);
+      const eased = 1 - (1 - progress) ** PAN_EASE;
+
+      stage.scrollTo({
+        left: from.left + (to.left - from.left) * eased,
+        top: from.top + (to.top - from.top) * eased,
+        behavior: 'instant',
+      });
+
+      if (progress === 1) {
+        view.pan = null;
+      }
+    }
+  };
   const follow = (force: boolean) => {
-    const measure = piece.measures[events[view.current].measure];
+    const measure = piece.measures[view.ahead];
     const paper = page.getBoundingClientRect();
     const frame = sight();
     const scale = paper.width / piece.width;
-    const top = paper.top + (measure.y0 - pads.top) * scale;
-    const bottom = paper.top + (measure.y1 + pads.bottom) * scale;
-    const left = paper.left + measure.x0 * scale;
-    const right = paper.left + measure.x1 * scale;
+    const aim = view.pan?.to ?? {
+      left: stage.scrollLeft,
+      top: stage.scrollTop,
+    };
+    const across = aim.left - stage.scrollLeft;
+    const down = aim.top - stage.scrollTop;
+    const top = paper.top + (measure.y0 - pads.top) * scale - down;
+    const bottom = paper.top + (measure.y1 + pads.bottom) * scale - down;
+    const left = paper.left + measure.x0 * scale - across;
+    const right = paper.left + measure.x1 * scale - across;
     const isInRow =
       top >= frame.top + FOLLOW_MARGIN &&
       bottom <= frame.bottom - FOLLOW_MARGIN;
@@ -380,19 +485,39 @@ export function createPlayer(piece: Piece, parts: PlayerParts): Player {
     const isDue = force || performance.now() >= view.followAfter;
 
     if (isDue && !(isInRow && isInColumn)) {
-      stage.scrollTo({
+      glide({
         top: isInRow
-          ? stage.scrollTop
-          : stage.scrollTop +
+          ? aim.top
+          : aim.top +
             top -
             frame.top -
             Math.max(FOLLOW_GAP, (frame.height - (bottom - top)) / HALF),
-        left: isInColumn
-          ? stage.scrollLeft
-          : stage.scrollLeft + left - frame.left - FOLLOW_GAP,
-        behavior: 'smooth',
+        left: isInColumn ? aim.left : aim.left + left - frame.left - FOLLOW_GAP,
       });
     }
+  };
+  const scout = (t: number, index: number) => {
+    const lead = t + PAN_LEAD * audio.playbackRate;
+    const { loop } = state;
+    const wraps = loop.on && lead >= range().end;
+    const reached = Math.max(index, eventAt(timeline, lead));
+
+    return audio.paused || view.prime ? index : wraps ? loop.start : reached;
+  };
+  const drape = () => {
+    const paper = page.getBoundingClientRect();
+    const frame = sight();
+    const left = Math.max(paper.left, frame.left);
+    const top = Math.max(paper.top, frame.top);
+    const width = Math.min(paper.right, frame.right) - left;
+    const height = Math.min(paper.bottom, frame.bottom) - top;
+
+    Object.assign(veil.style, {
+      left: `${left - frame.left}px`,
+      top: `${top - frame.top}px`,
+      width: `${Math.max(0, width)}px`,
+      height: `${Math.max(0, height)}px`,
+    });
   };
   const flash = (strong: boolean) => {
     cursor.dataset.beat = strong ? 'strong' : 'weak';
@@ -414,8 +539,11 @@ export function createPlayer(piece: Piece, parts: PlayerParts): Player {
     const half = (piece.noteWidth * CURSOR_WIDTH) / HALF;
     const x = cursorX(piece, timeline, index, now);
     const beats = countBeats(timeline, now);
+    const sighted = events[scout(t, index)].measure;
+    const turned = sighted !== view.ahead;
 
     view.current = index;
+    view.ahead = sighted;
     view.waiting = waiting;
     cursor.toggleAttribute('data-wait', waiting);
     Object.assign(
@@ -427,7 +555,7 @@ export function createPlayer(piece: Piece, parts: PlayerParts): Player {
       lit: litAt(timeline, isLeadIn ? events[index].t : t).join(),
     });
 
-    if (moved || force) {
+    if (moved || turned || force) {
       follow(force);
     }
 
@@ -481,8 +609,9 @@ export function createPlayer(piece: Piece, parts: PlayerParts): Player {
     view.counted = -1;
     view.prime = null;
     view.asked = null;
-    audio.muted = false;
+    audio.muted = state.solo;
     metronome.hush();
+    set({ countdown: null });
   };
   const halt = () => {
     quit();
@@ -508,8 +637,14 @@ export function createPlayer(piece: Piece, parts: PlayerParts): Player {
       : -1;
     metronome.count(clicks);
     view.count = [
-      ...clicks.map(({ after, strong }) =>
-        setTimeout(() => flash(strong), after * MILLISECONDS),
+      ...clicks.map(({ after, strong }, index) =>
+        setTimeout(
+          () =>
+            index < COUNT_IN
+              ? set({ countdown: COUNT_IN - index })
+              : flash(strong),
+          after * MILLISECONDS,
+        ),
       ),
       setTimeout(() => {
         view.origin = null;
@@ -518,6 +653,7 @@ export function createPlayer(piece: Piece, parts: PlayerParts): Player {
       }, delay * MILLISECONDS),
       setTimeout(() => {
         view.count = [];
+        set({ countdown: null });
         syncPlaying();
       }, last * MILLISECONDS),
     ];
@@ -529,11 +665,13 @@ export function createPlayer(piece: Piece, parts: PlayerParts): Player {
     if (audio.paused || isLate || audio.currentTime > position) {
       view.prime = null;
       audio.pause();
-      audio.muted = false;
+      audio.muted = state.solo;
       count();
     }
   };
   const begin = () => {
+    view.followAfter = 0;
+
     if (state.metro && countIn(timeline, audio.currentTime, COUNT_IN).length) {
       metronome.wake();
       view.origin = audio.currentTime;
@@ -541,16 +679,20 @@ export function createPlayer(piece: Piece, parts: PlayerParts): Player {
       audio.muted = true;
       audio.playbackRate = state.speed;
       audio.play().then(syncPlaying, syncPlaying);
+      drape();
+      set({ countdown: 0 });
     } else {
       play();
     }
   };
-  const recount = (change: () => void) => {
-    const isRestarting = isCounting();
+  const recount = (change: () => void, isRestart = false) => {
+    const isRestarting =
+      isCounting() || (isRestart && state.metro && !audio.paused);
 
     if (isRestarting) {
       quit();
       audio.pause();
+      metronome.cancel();
     }
 
     change();
@@ -559,12 +701,12 @@ export function createPlayer(piece: Piece, parts: PlayerParts): Player {
       begin();
     }
   };
-  const seek = (t: number) =>
+  const seek = (t: number, isRestart = false) =>
     recount(() => {
       forget();
       audio.currentTime = Math.max(0, t);
       update(true);
-    });
+    }, isRestart);
   const seekEvent = (index: number) =>
     seek(index === 0 ? 0 : events[index].t - SEEK_LEAD);
   const rewind = () => {
@@ -613,7 +755,13 @@ export function createPlayer(piece: Piece, parts: PlayerParts): Player {
     }
   };
   const animate = () => {
+    pan();
     tick();
+
+    if (state.countdown !== null) {
+      drape();
+    }
+
     view.frame = requestAnimationFrame(animate);
   };
   const setSpeed = (speed: number) => {
@@ -661,8 +809,11 @@ export function createPlayer(piece: Piece, parts: PlayerParts): Player {
     set({ ready: true });
     update(true);
   };
-  const holdFollow = () => {
-    view.followAfter = performance.now() + FOLLOW_PAUSE;
+  const holdFollow = ({ target }: Event) => {
+    if (!(target instanceof Node && dock.contains(target))) {
+      view.pan = null;
+      view.followAfter = performance.now() + FOLLOW_PAUSE;
+    }
   };
   const observer = new ResizeObserver(() => {
     view.held = false;
@@ -685,6 +836,8 @@ export function createPlayer(piece: Piece, parts: PlayerParts): Player {
     () => {
       metronome.cancel();
       syncPlaying();
+      view.ahead = events[Math.max(0, view.current)].measure;
+      follow(true);
     },
     { signal },
   );
@@ -827,6 +980,7 @@ export function createPlayer(piece: Piece, parts: PlayerParts): Player {
   observer.observe(stage);
   observer.observe(dock);
   observer.observe(rail);
+  audio.muted = state.solo;
   layout();
   update(true);
   view.frame = requestAnimationFrame(animate);
@@ -848,7 +1002,9 @@ export function createPlayer(piece: Piece, parts: PlayerParts): Player {
       };
     },
     toggleMetro: () => {
-      set({ metro: !state.metro });
+      const { metro, solo } = state;
+
+      set({ metro: !metro || !solo, solo: metro && !solo });
 
       if (state.metro) {
         metronome.wake();
@@ -856,9 +1012,13 @@ export function createPlayer(piece: Piece, parts: PlayerParts): Player {
         metronome.cancel();
       }
 
-      if (isCounting()) {
+      if (isCounting() && !state.metro) {
         quit();
         play();
+      }
+
+      if (!view.prime) {
+        audio.muted = state.solo;
       }
 
       save();
@@ -875,7 +1035,7 @@ export function createPlayer(piece: Piece, parts: PlayerParts): Player {
         set({ picking: true, first: null, hover: null });
       }
     },
-    back: () => seek(state.loop.on ? range().start : 0),
+    back: () => seek(state.loop.on ? range().start : 0, true),
     slower: () => setSpeed(state.speed - SPEED_STEP),
     faster: () => setSpeed(state.speed + SPEED_STEP),
     zoom: (zoom) => {

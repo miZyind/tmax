@@ -5,7 +5,7 @@ import type {
   ScoreSource,
   Segment,
   Shape,
-} from '@/lib/music/model';
+} from '@/lib/gradus/model';
 
 type Matrix = [number, number, number, number, number, number];
 type Handler = (args: unknown[]) => void;
@@ -54,6 +54,7 @@ interface TextState {
   size: number;
   spacing: number;
   wordSpacing: number;
+  leading: number;
 }
 
 const IDENTITY: Matrix = [1, 0, 0, 1, 0, 0];
@@ -195,6 +196,7 @@ async function readPage(
     size: 0,
     spacing: 0,
     wordSpacing: 0,
+    leading: 0,
   };
   const flip = ([x, y]: Point): Point => [x - left, height - (y - bottom)];
   const scaleOf = (m: Matrix) => Math.hypot(m[0], m[1]);
@@ -327,6 +329,14 @@ async function readPage(
       text.matrix = text.line;
     },
     [ops.moveText]: ([x, y]) => moveText(x as number, y as number),
+    [ops.setLeading]: ([leading]) => {
+      text.leading = leading as number;
+    },
+    [ops.setLeadingMoveText]: ([x, y]) => {
+      text.leading = -(y as number);
+      moveText(x as number, y as number);
+    },
+    [ops.nextLine]: () => moveText(0, -text.leading),
     [ops.showText]: ([items]) => showText(items as (TextGlyph | number)[]),
     [ops.constructPath]: ([op, data]) =>
       constructPath(

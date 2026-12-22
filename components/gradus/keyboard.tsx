@@ -1,10 +1,10 @@
 import { useMemo } from 'react';
 
-import { usePlayerState } from '@/lib/music/hooks';
-import { keyRange } from '@/lib/music/timeline';
+import { usePlayerState } from '@/lib/gradus/hooks';
+import { keyRange } from '@/lib/gradus/timeline';
 import { cn } from '@/lib/utils';
 
-import type { Player } from '@/lib/music/player';
+import type { Player } from '@/lib/gradus/player';
 
 interface Props {
   player: Player;
@@ -36,7 +36,7 @@ export function Keyboard({ player }: Props) {
         <div
           key={midi}
           className={cn(
-            'flex-1 rounded-b-[3px] border-l border-muted-foreground bg-music-paper first:border-l-0',
+            'flex-1 rounded-b-[3px] border-l border-muted-foreground bg-gradus-key first:border-l-0',
             pressed.has(midi) && 'bg-ring',
           )}
         />
@@ -50,8 +50,7 @@ export function Keyboard({ player }: Props) {
           }}
           className={cn(
             'absolute top-0 h-[62%] -translate-x-1/2 rounded-b-sm bg-input',
-            pressed.has(midi) &&
-              'bg-primary shadow-[inset_0_0_0_1px_var(--input)]',
+            pressed.has(midi) && 'bg-primary',
           )}
         />
       ))}

@@ -1,11 +1,11 @@
 import { useMemo } from 'react';
 
-import { usePlayerState } from '@/lib/music/hooks';
-import { bandOf, loopBands, markBand } from '@/lib/music/timeline';
+import { usePlayerState } from '@/lib/gradus/hooks';
+import { bandOf, loopBands, markBand } from '@/lib/gradus/timeline';
 import { cn } from '@/lib/utils';
 
-import type { Piece } from '@/lib/music/model';
-import type { Player } from '@/lib/music/player';
+import type { Piece } from '@/lib/gradus/model';
+import type { Player } from '@/lib/gradus/player';
 
 interface Props {
   piece: Piece;
@@ -35,9 +35,9 @@ export function Overlay({ piece, player }: Props) {
           key={item.measure}
           style={item.band}
           className={cn(
-            'pointer-events-none absolute bg-music-loop-edge/12 shadow-[inset_0_2px_0_var(--music-loop-edge),inset_0_-2px_0_var(--music-loop-edge)]',
-            item.opens && 'rounded-l-[5px] border-l-3 border-music-loop-edge',
-            item.closes && 'rounded-r-[5px] border-r-3 border-music-loop-edge',
+            'pointer-events-none absolute bg-gradus-loop-edge/12 shadow-[inset_0_2px_0_var(--gradus-loop-edge),inset_0_-2px_0_var(--gradus-loop-edge)]',
+            item.opens && 'rounded-l-[5px] border-l-3 border-gradus-loop-edge',
+            item.closes && 'rounded-r-[5px] border-r-3 border-gradus-loop-edge',
           )}
         />
       ))}
@@ -51,7 +51,7 @@ export function Overlay({ piece, player }: Props) {
             'absolute rounded',
             index === measure && 'bg-primary/7',
             picking &&
-              'cursor-crosshair outline-1 -outline-offset-2 outline-music-loop-edge outline-dashed',
+              'cursor-crosshair outline-1 -outline-offset-2 outline-gradus-loop-edge outline-dashed',
           )}
           onClick={(event) =>
             player.tap(index, event.detail ? event.clientX : null)
@@ -67,7 +67,7 @@ export function Overlay({ piece, player }: Props) {
             key={name}
             style={markBand(piece, timeline, index)}
             className={cn(
-              'pointer-events-none absolute rounded-md outline-2 -outline-offset-2 outline-music-loop-edge',
+              'pointer-events-none absolute rounded-md outline-2 -outline-offset-2 outline-gradus-loop-edge',
               name === 'hover' && 'outline-dashed',
             )}
           />

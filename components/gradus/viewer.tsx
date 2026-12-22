@@ -1,19 +1,23 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { Controls } from '@/components/music/controls';
-import { Keyboard } from '@/components/music/keyboard';
-import { Overlay } from '@/components/music/overlay';
-import { Zoom } from '@/components/music/zoom';
-import { useObjectUrl, usePlayerState, useRail } from '@/lib/music/hooks';
-import { createPlayer } from '@/lib/music/player';
+import { Controls } from '@/components/gradus/controls';
+import { Countdown } from '@/components/gradus/countdown';
+import { Keyboard } from '@/components/gradus/keyboard';
+import { Overlay } from '@/components/gradus/overlay';
+import { Zoom } from '@/components/gradus/zoom';
+import { useObjectUrl, usePlayerState, useRail } from '@/lib/gradus/hooks';
+import { createPlayer } from '@/lib/gradus/player';
+import { withoutText } from '@/lib/gradus/view';
 import { cn } from '@/lib/utils';
 
-import type { StoredPiece } from '@/lib/music/model';
-import type { Player } from '@/lib/music/player';
+import type { StoredPiece } from '@/lib/gradus/model';
+import type { Player } from '@/lib/gradus/player';
+import type { View } from '@/lib/gradus/view';
 import type { ReactNode } from 'react';
 
 interface Props {
   stored: StoredPiece;
+  view: View;
   kept: boolean;
   menu: ReactNode;
 }
@@ -32,15 +36,16 @@ function Notice({ player, kept }: NoticeProps) {
   return failed || !kept ? (
     <p
       role='alert'
-      className='mt-2 rounded-full bg-music-loop px-3.5 py-1 text-[13px] font-semibold text-popover'
+      className='mt-2 rounded-full bg-gradus-loop px-3.5 py-1 text-[13px] font-semibold text-popover'
     >
       {message}
     </p>
   ) : null;
 }
 
-export function Viewer({ stored, kept, menu }: Props) {
-  const { piece, svg, recording } = stored;
+export function Viewer({ stored, view, kept, menu }: Props) {
+  const { recording } = stored;
+  const { piece, svg } = view.even && stored.even ? stored.even : stored;
   const audio = useRef<HTMLAudioElement>(null);
   const stage = useRef<HTMLElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
@@ -49,11 +54,15 @@ export function Viewer({ stored, kept, menu }: Props) {
   const keys = useRef<HTMLDivElement>(null);
   const dock = useRef<HTMLElement>(null);
   const side = useRef<HTMLDivElement>(null);
+  const veil = useRef<HTMLDivElement>(null);
   const [player, setPlayer] = useState<Player | null>(null);
   const rail = useRail();
   const image = useMemo(
-    () => new Blob([svg], { type: 'image/svg+xml' }),
-    [svg],
+    () =>
+      new Blob([view.plain ? withoutText(svg) : svg], {
+        type: 'image/svg+xml',
+      }),
+    [svg, view.plain],
   );
   const score = useObjectUrl(image);
   const sound = useObjectUrl(recording);
@@ -67,7 +76,8 @@ export function Viewer({ stored, kept, menu }: Props) {
       cursor.current &&
       keys.current &&
       dock.current &&
-      side.current
+      side.current &&
+      veil.current
         ? createPlayer(piece, {
             audio: audio.current,
             stage: stage.current,
@@ -77,6 +87,7 @@ export function Viewer({ stored, kept, menu }: Props) {
             keys: keys.current,
             dock: dock.current,
             rail: side.current,
+            veil: veil.current,
           })
         : null;
 
@@ -86,7 +97,7 @@ export function Viewer({ stored, kept, menu }: Props) {
   }, [piece]);
 
   return (
-    <div className='relative h-full'>
+    <div className='relative h-full select-none'>
       <main
         ref={stage}
         aria-label='Score'
@@ -97,7 +108,7 @@ export function Viewer({ stored, kept, menu }: Props) {
             <div ref={sheet}>
               <div
                 ref={page}
-                className='relative overflow-hidden rounded-sm bg-music-paper shadow-lg'
+                className='relative overflow-hidden rounded-sm bg-gradus-paper shadow-lg'
                 style={{ aspectRatio: `${piece.width} / ${piece.height}` }}
               >
                 <div
@@ -140,6 +151,12 @@ export function Viewer({ stored, kept, menu }: Props) {
           </footer>
         </div>
       </main>
+      <div
+        ref={veil}
+        className='pointer-events-none absolute z-5 overflow-hidden rounded-sm [container-type:size]'
+      >
+        {player ? <Countdown player={player} /> : null}
+      </div>
       <div
         ref={side}
         className={

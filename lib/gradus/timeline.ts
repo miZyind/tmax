@@ -1,4 +1,4 @@
-import type { Piece, PieceBeat, PieceMeasure } from '@/lib/music/model';
+import type { Piece, PieceBeat, PieceMeasure } from '@/lib/gradus/model';
 
 export interface TimelineEvent {
   t: number;

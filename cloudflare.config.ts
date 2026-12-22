@@ -17,7 +17,6 @@ export default defineConfig({
       STATS: bindings.kv({ id: 'c9209cbb19af4b40b5356ad9eb9a9383' }),
       GAME_ASSETS: bindings.r2({ name: 'tmax-game-assets' }),
       GH_TOKEN: bindings.secret(),
-      MUSIC_TOKEN: bindings.secret(),
     },
   }),
 });

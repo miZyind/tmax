@@ -1,6 +1,6 @@
-import { ScoreError } from '@/lib/music/model';
+import { ScoreError } from '@/lib/gradus/model';
 
-import type { Recording, ScoreNotes, Timing } from '@/lib/music/model';
+import type { Recording, ScoreNotes, Timing } from '@/lib/gradus/model';
 
 export interface AlignEvent {
   measure: number;

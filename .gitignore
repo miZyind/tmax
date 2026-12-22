@@ -7,3 +7,4 @@ next-env.d.ts
 .cloudflare/
 public/WebGL.data
 public/WebGL.wasm
+logs/

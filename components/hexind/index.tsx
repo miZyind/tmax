@@ -11,15 +11,14 @@ import { Hexagon } from '@/components/hexind/hexagon';
 import { Logo } from '@/components/hexind/logo';
 import {
   DialogName,
-  FACEBOOK_URL,
   GITHUB_URL,
+  GRADUS_PATH,
   MEDIUM_URL,
-  MUSIC_PATH,
 } from '@/lib/constant';
 import { useDialogs, useUnit } from '@/lib/hooks';
 import { AnalyticsIcon } from '@/components/icons/analytics';
-import { FacebookIcon } from '@/components/icons/facebook';
 import { GithubIcon } from '@/components/icons/github';
+import { GradusIcon } from '@/components/icons/gradus';
 import { HCTKIcon } from '@/components/icons/hctk';
 import { MediumIcon } from '@/components/icons/medium';
 import { SingularityIcon } from '@/components/icons/singularity';
@@ -27,9 +26,8 @@ import { SingularityIcon } from '@/components/icons/singularity';
 const openInNewTab = (url: string) => () =>
   window.open(url, '_blank', 'noopener,noreferrer');
 const onMediumClick = openInNewTab(MEDIUM_URL);
-const onFacebookClick = openInNewTab(FACEBOOK_URL);
 const onGitHubClick = openInNewTab(GITHUB_URL);
-const onMusicClick = openInNewTab(MUSIC_PATH);
+const onGradusClick = openInNewTab(GRADUS_PATH);
 
 export function Hexind() {
   const router = useRouter();
@@ -72,8 +70,8 @@ export function Hexind() {
           <Hexagon id={2} {...props} onClick={onMediumClick}>
             <MediumIcon size={iconSize} />
           </Hexagon>
-          <Hexagon id={3} {...props} onClick={onFacebookClick}>
-            <FacebookIcon size={iconSize} />
+          <Hexagon id={3} {...props} onClick={onGradusClick}>
+            <GradusIcon size={iconSize} />
           </Hexagon>
           <Hexagon id={4} {...props} onClick={onAnalyticsClick}>
             <AnalyticsIcon size={iconSize} />
@@ -86,7 +84,7 @@ export function Hexind() {
           </Hexagon>
         </>
       ) : null}
-      <Logo {...props} onClick={onMusicClick} />
+      <Logo {...props} />
     </div>
   );
 }

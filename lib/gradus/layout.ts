@@ -1,19 +1,28 @@
-import { ScoreError } from '@/lib/music/model';
+import { ScoreError } from '@/lib/gradus/model';
 
 import type {
   Glyph,
   Layout,
   Measure,
   PageContent,
+  Point,
+  Reach,
   ScoreSource,
   Shape,
   StaffSystem,
-} from '@/lib/music/model';
+} from '@/lib/gradus/model';
 
 export const SPACE = 100;
 export const UNIT = SPACE / 82.7;
 export const NOTEHEADS = [0xe0a2, 0xe0a3, 0xe0a4];
 export const BLACK_HEAD = 0xe0a4;
+export const LEDGER_LENGTH = 400 * UNIT;
+export const LEDGER_GRID = 0.15;
+
+interface Attachment {
+  stem: Shape | null;
+  centre: number;
+}
 
 const STAFF_LINES = 5;
 const SYSTEM_LINES = 10;
@@ -23,6 +32,11 @@ const LINE_KEY = 20000;
 const COVERAGE = 0.3;
 const EVEN_GAPS = 0.05;
 const COLUMN_GAP = 0.75;
+const STEM_REACH = 15 * UNIT;
+const STEM_PAD = 25 * UNIT;
+const REACH_ROOM = 150 * UNIT;
+const REACH_BEFORE = 300 * UNIT;
+const REACH_AFTER = 200 * UNIT;
 const HEADER_GAP = 450 * UNIT;
 const PREFIX_GAP = 20 * UNIT;
 const PREFIX_REACH = 60 * UNIT;
@@ -157,13 +171,13 @@ export function normalise(source: ScoreSource): ScoreSource {
 
 export function isHead(layout: Layout, glyph: Glyph) {
   return (
-    glyph.font === layout.musicFont &&
+    glyph.font === layout.notationFont &&
     NOTEHEADS.includes(glyph.code) &&
     glyph.size > FULL_SIZE * layout.glyphSize
   );
 }
 
-function musicFontOf(source: ScoreSource) {
+function notationFontOf(source: ScoreSource) {
   const counts = new Map<string, number>();
 
   for (const glyph of source.pages.flatMap((page) => page.glyphs)) {
@@ -183,13 +197,60 @@ function musicFontOf(source: ScoreSource) {
   return font;
 }
 
-function columnsOf(heads: Glyph[], noteWidth: number) {
-  const centres = heads
-    .map((head) => head.x + head.advance / HALF)
-    .sort((a, b) => a - b);
+export function stemOf(stems: Shape[], head: Glyph) {
+  const reach = (shape: Shape) =>
+    Math.min(
+      Math.abs(shape.left - head.x),
+      Math.abs(shape.left - head.x - head.advance),
+    );
+  const [stem] = stems
+    .filter(
+      (shape) =>
+        reach(shape) < STEM_REACH &&
+        shape.top - STEM_PAD <= head.y &&
+        head.y <= shape.bottom + STEM_PAD,
+    )
+    .sort((a, b) => reach(a) - reach(b)) as (Shape | undefined)[];
+
+  return stem ?? null;
+}
+
+export function attach(heads: Glyph[], stems: Shape[]) {
+  const centreOf = (head: Glyph) => head.x + head.advance / HALF;
+  const chords = new Map<Shape, Glyph[]>();
+  const attachments = new Map<Glyph, Attachment>();
+
+  for (const head of heads) {
+    const stem = stemOf(stems, head);
+
+    attachments.set(head, { stem, centre: centreOf(head) });
+
+    if (stem) {
+      chords.set(stem, [...(chords.get(stem) ?? []), head]);
+    }
+  }
+
+  for (const [stem, chord] of chords) {
+    const ys = chord.map((head) => head.y);
+    const isUp = stem.bottom - Math.max(...ys) < Math.min(...ys) - stem.top;
+    const [regular] = chord.filter(
+      (head) => centreOf(head) < stem.left === isUp,
+    ) as (Glyph | undefined)[];
+
+    if (regular) {
+      for (const head of chord) {
+        attachments.set(head, { stem, centre: centreOf(regular) });
+      }
+    }
+  }
+
+  return attachments;
+}
+
+function columnsOf(centres: number[], noteWidth: number) {
   const groups: number[][] = [];
 
-  for (const x of centres) {
+  for (const x of [...centres].sort((a, b) => a - b)) {
     const last = groups[groups.length - 1] as number[] | undefined;
 
     if (last && x - last[last.length - 1] < noteWidth * COLUMN_GAP) {
@@ -223,11 +284,91 @@ function boundariesOf(page: PageContent, y: number) {
   return [sorted[0][0], ...sorted.map(([, end]) => end)];
 }
 
-export function zoneOf(layout: Layout, page: number, y: number) {
+function reachesOf(source: ScoreSource, systems: StaffSystem[]) {
+  const isOn = (y: number, line: number) => {
+    const level = Math.abs(y - line) / SPACE;
+
+    return Math.abs(level - Math.round(level)) < LEDGER_GRID;
+  };
+
+  return systems.flatMap((above, index): Reach[] => {
+    const below = systems[index + 1] as StaffSystem | undefined;
+
+    if (below?.page !== above.page) {
+      return [];
+    }
+
+    const middle = (above.y1 + below.y0) / HALF;
+    const ledgers = source.pages[above.page].shapes.filter(
+      (shape) =>
+        isFlat(shape) &&
+        shape.right - shape.left < LEDGER_LENGTH &&
+        shape.top > above.y1 &&
+        shape.top < below.y0,
+    );
+
+    return ledgers.flatMap((ledger): Reach[] => {
+      const span = {
+        page: above.page,
+        left: ledger.left - REACH_BEFORE,
+        right: ledger.right + REACH_AFTER,
+      };
+      const isLower =
+        isOn(ledger.top, below.y0) &&
+        (!isOn(ledger.top, above.y1) || ledger.top > middle);
+
+      if (isLower && ledger.top - REACH_ROOM < middle) {
+        return [
+          {
+            ...span,
+            system: below.index,
+            top: ledger.top - REACH_ROOM,
+            bottom: middle,
+          },
+        ];
+      }
+
+      if (
+        !isLower &&
+        isOn(ledger.top, above.y1) &&
+        ledger.top + REACH_ROOM > middle
+      ) {
+        return [
+          {
+            ...span,
+            system: above.index,
+            top: middle,
+            bottom: ledger.top + REACH_ROOM,
+          },
+        ];
+      }
+
+      return [];
+    });
+  });
+}
+
+export function middleOf(shape: Shape): Point {
+  return [(shape.left + shape.right) / HALF, (shape.top + shape.bottom) / HALF];
+}
+
+export function zoneOf(layout: Layout, page: number, [x, y]: Point) {
   const own = layout.systems.filter((system) => system.page === page);
+  const reach = layout.reaches.find(
+    (area) =>
+      area.page === page &&
+      area.left <= x &&
+      x <= area.right &&
+      area.top <= y &&
+      y <= area.bottom,
+  );
 
   if (!own.length || (page === 0 && y < layout.headerLimit)) {
     return null;
+  }
+
+  if (reach) {
+    return layout.systems[reach.system];
   }
 
   return (
@@ -247,16 +388,16 @@ function measuresOf(
   const bounds = boundariesOf(page, system.y0);
   const heads = page.glyphs.filter(
     (glyph) =>
-      isHead(layout, glyph) && zoneOf(layout, system.page, glyph.y) === system,
+      isHead(layout, glyph) &&
+      zoneOf(layout, system.page, [glyph.x, glyph.y]) === system,
   );
+  const centres = [
+    ...attach(heads, page.shapes.filter(isUpright)).values(),
+  ].map(({ centre }) => centre);
 
   return bounds.slice(1).map((end, index) => {
     const start = bounds[index];
-    const inside = heads.filter((head) => {
-      const centre = head.x + head.advance / HALF;
-
-      return centre > start && centre < end;
-    });
+    const inside = centres.filter((centre) => centre > start && centre < end);
     const cols = columnsOf(inside, layout.noteWidth);
 
     return {
@@ -285,8 +426,8 @@ function frame(source: ScoreSource, layout: Layout, system: StaffSystem) {
   const edges = page.glyphs
     .filter(
       (glyph) =>
-        glyph.font === layout.musicFont &&
-        zoneOf(layout, system.page, glyph.y) === system &&
+        glyph.font === layout.notationFont &&
+        zoneOf(layout, system.page, [glyph.x, glyph.y]) === system &&
         glyph.x + GLYPH_CENTRE < system.body - PREFIX_REACH,
     )
     .map((glyph) => Math.min(limit, glyph.x + PREFIX_PAD));
@@ -294,8 +435,7 @@ function frame(source: ScoreSource, layout: Layout, system: StaffSystem) {
     .filter(
       (shape) =>
         isPedal(layout, system, shape) &&
-        zoneOf(layout, system.page, (shape.top + shape.bottom) / HALF) ===
-          system,
+        zoneOf(layout, system.page, middleOf(shape)) === system,
     )
     .map((shape) => shape.bottom);
 
@@ -306,11 +446,11 @@ function frame(source: ScoreSource, layout: Layout, system: StaffSystem) {
 }
 
 export function findLayout(source: ScoreSource): Layout {
-  const musicFont = musicFontOf(source);
+  const notationFont = notationFontOf(source);
   const heads = source.pages
     .flatMap((page) => page.glyphs)
     .filter(
-      (glyph) => glyph.font === musicFont && NOTEHEADS.includes(glyph.code),
+      (glyph) => glyph.font === notationFont && NOTEHEADS.includes(glyph.code),
     );
   const systems: StaffSystem[] = [];
   const strokes: number[] = [];
@@ -343,8 +483,9 @@ export function findLayout(source: ScoreSource): Layout {
 
   const layout: Layout = {
     systems,
+    reaches: reachesOf(source, systems),
     measures: [],
-    musicFont,
+    notationFont,
     glyphSize: median(heads.map((head) => head.size)),
     noteWidth: median(heads.map((head) => head.advance)),
     staffStroke: median(strokes),

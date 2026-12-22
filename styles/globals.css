@@ -1,5 +1,6 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
+@import '@fontsource/cinzel-decorative/latin-700.css';
 
 @custom-variant laptop (@media (max-width: 1024px));
 @custom-variant tablet (@media (max-width: 768px));
@@ -34,10 +35,12 @@
   --singularity-loader: #140023;
   --singularity-accent: #2489a9;
   --singularity-gold: #eecf8c;
-  --music-paper: #ffffff;
-  --music-tint: #6fdcf0;
-  --music-loop: #f0a93b;
-  --music-loop-edge: #d68600;
+  --gradus-paper: #f7f4ed;
+  --gradus-key: #ffffff;
+  --gradus-tint: #6fdcf0;
+  --gradus-loop: #f0a93b;
+  --gradus-loop-edge: #d68600;
+  --gradus-veil: #00000066;
   --radius: 0.25rem;
 }
 
@@ -70,13 +73,16 @@
   --color-singularity-loader: var(--singularity-loader);
   --color-singularity-accent: var(--singularity-accent);
   --color-singularity-gold: var(--singularity-gold);
-  --color-music-paper: var(--music-paper);
-  --color-music-tint: var(--music-tint);
-  --color-music-loop: var(--music-loop);
-  --color-music-loop-edge: var(--music-loop-edge);
+  --color-gradus-paper: var(--gradus-paper);
+  --color-gradus-key: var(--gradus-key);
+  --color-gradus-tint: var(--gradus-tint);
+  --color-gradus-loop: var(--gradus-loop);
+  --color-gradus-loop-edge: var(--gradus-loop-edge);
+  --color-gradus-veil: var(--gradus-veil);
   --font-sans:
     -apple-system, 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'Oxygen',
     'Ubuntu', 'Cantarell', 'Open Sans', 'Helvetica Neue', sans-serif;
+  --font-display: 'Cinzel Decorative', 'Georgia', serif;
   --radius-sm: calc(var(--radius) * 0.5);
   --radius-md: var(--radius);
   --radius-lg: calc(var(--radius) * 1.5);
@@ -85,6 +91,7 @@
 @theme {
   --animate-cloud: cloud 150s linear infinite;
   --animate-singularity: singularity 60s linear infinite;
+  --animate-gradus-breath: gradus-breath 3.6s ease-in-out infinite;
 
   @keyframes cloud {
     to {
@@ -95,6 +102,45 @@
   @keyframes singularity {
     to {
       transform: rotate(360deg);
+    }
+  }
+
+  @keyframes gradus-breath {
+    0%,
+    60%,
+    100% {
+      color: var(--gradus-rest, var(--foreground));
+      text-shadow: 0 0 0.6em transparent;
+    }
+
+    12% {
+      color: color-mix(
+        in oklab,
+        var(--gradus-rest, var(--foreground)),
+        var(--gradus-tint) 70%
+      );
+      text-shadow: 0 0 0.6em
+        color-mix(in oklab, var(--gradus-tint) 50%, transparent);
+    }
+
+    30% {
+      color: color-mix(
+        in oklab,
+        var(--gradus-rest, var(--foreground)),
+        var(--gradus-tint) 10%
+      );
+      text-shadow: 0 0 0.6em
+        color-mix(in oklab, var(--gradus-tint) 6%, transparent);
+    }
+
+    42% {
+      color: color-mix(
+        in oklab,
+        var(--gradus-rest, var(--foreground)),
+        var(--gradus-tint) 36%
+      );
+      text-shadow: 0 0 0.6em
+        color-mix(in oklab, var(--gradus-tint) 24%, transparent);
     }
   }
 }

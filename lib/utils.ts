@@ -57,6 +57,14 @@ export function toISODate(date: Date) {
   ].join('-');
 }
 
+export function toISODateTime(date: Date) {
+  const time = [date.getHours(), date.getMinutes(), date.getSeconds()]
+    .map(pad)
+    .join(':');
+
+  return `${toISODate(date)} ${time}`;
+}
+
 export function subDays(date: Date, amount: number) {
   const result = new Date(date);
 

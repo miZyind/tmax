@@ -59,10 +59,20 @@ export interface StaffSystem {
   pedalY: number | null;
 }
 
+export interface Reach {
+  page: number;
+  system: number;
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
 export interface Layout {
   systems: StaffSystem[];
+  reaches: Reach[];
   measures: Measure[];
-  musicFont: string;
+  notationFont: string;
   glyphSize: number;
   noteWidth: number;
   staffStroke: number;
@@ -148,10 +158,14 @@ export interface Piece {
   beats: PieceBeat[];
 }
 
-export interface StoredPiece {
+export interface Sheet {
   piece: Piece;
   svg: string;
+}
+
+export interface StoredPiece extends Sheet {
   recording: Blob;
+  even?: Sheet;
 }
 
 export interface SavedPiece extends StoredPiece {

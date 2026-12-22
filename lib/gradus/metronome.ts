@@ -1,4 +1,4 @@
-import type { PieceBeat } from '@/lib/music/model';
+import type { PieceBeat } from '@/lib/gradus/model';
 
 export interface Count {
   after: number;

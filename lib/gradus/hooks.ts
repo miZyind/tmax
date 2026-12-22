@@ -7,13 +7,11 @@ import {
   savePiece,
   selectPiece,
   stampPiece,
-} from '@/lib/music/store';
-import { rememberToken, savedToken, verifyToken } from '@/lib/music/token';
+} from '@/lib/gradus/store';
+import { getFullView, getView, watchView } from '@/lib/gradus/view';
 
-import type { PieceEntry, SavedPiece, StoredPiece } from '@/lib/music/model';
-import type { Player } from '@/lib/music/player';
-
-export type Access = 'checking' | 'locked' | 'open';
+import type { PieceEntry, SavedPiece, StoredPiece } from '@/lib/gradus/model';
+import type { Player } from '@/lib/gradus/player';
 
 const RAIL_QUERY = '(min-width: 769px) and (min-height: 560px)';
 
@@ -37,45 +35,11 @@ export function useRail() {
   return useSyncExternalStore(watchRail, fitsRail, fitsNoRail);
 }
 
-export function useAccess() {
-  const [access, setAccess] = useState<Access>('checking');
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const check = useCallback(async (token: string, isTyped: boolean) => {
-    setBusy(true);
-
-    try {
-      const isValid = await verifyToken(token);
-
-      rememberToken(isValid ? token : null);
-      setAccess(isValid ? 'open' : 'locked');
-      setError(isValid || !isTyped ? null : 'The token is not valid.');
-    } catch {
-      setAccess('locked');
-      setError('The token could not be checked. Try again.');
-    } finally {
-      setBusy(false);
-    }
-  }, []);
-  const submit = useCallback(
-    async (token: string) => check(token, true),
-    [check],
-  );
-
-  useEffect(() => {
-    const token = savedToken();
-
-    if (token) {
-      void check(token, false);
-    } else {
-      setAccess('locked');
-    }
-  }, [check]);
-
-  return { access, error, busy, submit };
+export function useView() {
+  return useSyncExternalStore(watchView, getView, getFullView);
 }
 
-export function useLibrary(enabled: boolean) {
+export function useLibrary() {
   const [entries, setEntries] = useState<PieceEntry[]>([]);
   const [stored, setStored] = useState<SavedPiece | null>(null);
   const [loading, setLoading] = useState(true);
@@ -116,24 +80,22 @@ export function useLibrary(enabled: boolean) {
   }, []);
 
   useEffect(() => {
-    let active = enabled;
+    let active = true;
 
-    if (enabled) {
-      void loadLibrary()
-        .catch(() => null)
-        .then((library) => {
-          if (active) {
-            setEntries(library?.entries ?? []);
-            setStored(library?.current ?? null);
-            setLoading(false);
-          }
-        });
-    }
+    void loadLibrary()
+      .catch(() => null)
+      .then((library) => {
+        if (active) {
+          setEntries(library?.entries ?? []);
+          setStored(library?.current ?? null);
+          setLoading(false);
+        }
+      });
 
     return () => {
       active = false;
     };
-  }, [enabled]);
+  }, []);
 
   return { entries, stored, loading, kept, keep, open, remove };
 }

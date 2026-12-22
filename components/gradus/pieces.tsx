@@ -1,21 +1,24 @@
 import { Check, FileUp, ListMusic, Trash2 } from 'lucide-react';
 import { useCallback, useState } from 'react';
 
-import { BAR_ICON, BarButton } from '@/components/music/controls';
+import { BAR_ICON, BarButton } from '@/components/gradus/controls';
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover';
-import { useRail } from '@/lib/music/hooks';
-import { cn } from '@/lib/utils';
+import { useRail } from '@/lib/gradus/hooks';
+import { toggleView } from '@/lib/gradus/view';
+import { cn, toISODateTime } from '@/lib/utils';
 
-import type { PieceEntry } from '@/lib/music/model';
+import type { PieceEntry } from '@/lib/gradus/model';
+import type { View } from '@/lib/gradus/view';
 
 interface Props {
   entries: PieceEntry[];
   current: string;
-  onAdd: () => void;
+  view: View | null;
+  onAdd: (() => void) | null;
   onOpen: (id: string) => Promise<void>;
   onRemove: (id: string) => Promise<void>;
 }
@@ -23,12 +26,20 @@ interface Props {
 const ROW_ICON = 16;
 const MENU_OFFSET = 12;
 const UNTITLED = 'Untitled';
-const added = new Intl.DateTimeFormat(undefined, {
-  dateStyle: 'medium',
-  timeStyle: 'short',
-});
+const TICK = { size: 12, strokeWidth: 3.2 };
+const OPTIONS: { option: keyof View; label: string }[] = [
+  { option: 'plain', label: 'Hide text' },
+  { option: 'even', label: 'Equal measures' },
+];
 
-export function Pieces({ entries, current, onAdd, onOpen, onRemove }: Props) {
+export function Pieces({
+  entries,
+  current,
+  view,
+  onAdd,
+  onOpen,
+  onRemove,
+}: Props) {
   const rail = useRail();
   const [open, setOpen] = useState(false);
   const [doomed, setDoomed] = useState<string | null>(null);
@@ -38,7 +49,7 @@ export function Pieces({ entries, current, onAdd, onOpen, onRemove }: Props) {
   }, []);
   const onUpload = useCallback(() => {
     setOpen(false);
-    onAdd();
+    onAdd?.();
   }, [onAdd]);
   const pick = (id: string) => {
     setOpen(false);
@@ -63,6 +74,7 @@ export function Pieces({ entries, current, onAdd, onOpen, onRemove }: Props) {
           <BarButton
             title='Pieces'
             aria-label='Pieces'
+            disabled={!onAdd && entries.length === 0}
             className='data-popup-open:bg-secondary'
           />
         }
@@ -74,7 +86,7 @@ export function Pieces({ entries, current, onAdd, onOpen, onRemove }: Props) {
         align='start'
         sideOffset={MENU_OFFSET}
         aria-label='Pieces'
-        className='flex w-72 max-w-[calc(100vw-1rem)] flex-col gap-1 rounded-xl p-1.5'
+        className='flex w-72 max-w-[calc(100vw-1rem)] flex-col gap-1 rounded-xl p-1.5 select-none'
       >
         <ul className='flex max-h-[40vh] flex-col gap-0.5 overflow-y-auto'>
           {entries.map(({ id, title, added: at }) => (
@@ -83,13 +95,13 @@ export function Pieces({ entries, current, onAdd, onOpen, onRemove }: Props) {
                 type='button'
                 aria-current={id === current ? 'true' : undefined}
                 onClick={() => pick(id)}
-                className='min-w-0 flex-1 rounded-lg px-2.5 py-1.5 text-left outline-offset-2 outline-music-tint hover:bg-secondary focus-visible:outline-2 aria-[current=true]:bg-secondary'
+                className='min-w-0 flex-1 rounded-lg px-2.5 py-1.5 text-left outline-offset-2 outline-gradus-tint hover:bg-secondary focus-visible:outline-2 aria-[current=true]:bg-secondary'
               >
                 <span className='block truncate font-semibold'>
                   {title || UNTITLED}
                 </span>
                 <span className='block text-xs text-muted-foreground'>
-                  {added.format(at)}
+                  {toISODateTime(new Date(at))}
                 </span>
               </button>
               <button
@@ -98,7 +110,7 @@ export function Pieces({ entries, current, onAdd, onOpen, onRemove }: Props) {
                 aria-label={`${doomed === id ? 'Confirm deleting' : 'Delete'} ${title || UNTITLED}`}
                 onClick={() => discard(id)}
                 className={cn(
-                  'grid size-8 flex-none place-items-center rounded-full text-muted-foreground outline-offset-2 outline-music-tint hover:bg-secondary focus-visible:outline-2',
+                  'grid size-8 flex-none place-items-center rounded-full text-muted-foreground outline-offset-2 outline-gradus-tint hover:bg-secondary focus-visible:outline-2',
                   doomed === id && 'bg-danger text-foreground hover:bg-danger',
                 )}
               >
@@ -111,17 +123,38 @@ export function Pieces({ entries, current, onAdd, onOpen, onRemove }: Props) {
             </li>
           ))}
         </ul>
-        <button
-          type='button'
-          onClick={onUpload}
-          className={cn(
-            'flex items-center gap-2 rounded-lg px-2.5 py-2 text-left text-music-tint outline-offset-2 outline-music-tint hover:bg-secondary focus-visible:outline-2',
-            entries.length > 0 && 'mt-0.5',
-          )}
-        >
-          <FileUp size={ROW_ICON} />
-          Upload a new piece
-        </button>
+        {onAdd ? (
+          <button
+            type='button'
+            onClick={onUpload}
+            className={cn(
+              'flex items-center gap-2 rounded-lg px-2.5 py-2 text-left text-gradus-tint outline-offset-2 outline-gradus-tint hover:bg-secondary focus-visible:outline-2',
+              entries.length > 0 && 'mt-0.5',
+            )}
+          >
+            <FileUp size={ROW_ICON} />
+            Upload a new piece
+          </button>
+        ) : null}
+        {view ? (
+          <div className='mt-0.5 flex flex-col gap-0.5 border-t border-border pt-1.5'>
+            {OPTIONS.map(({ option, label }) => (
+              <button
+                key={option}
+                type='button'
+                role='switch'
+                aria-checked={view[option]}
+                onClick={() => toggleView(option)}
+                className='group flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left outline-offset-2 outline-gradus-tint hover:bg-secondary focus-visible:outline-2'
+              >
+                {label}
+                <span className='grid size-4.5 flex-none place-items-center rounded-[5px] text-popover shadow-[inset_0_0_0_1.5px_var(--muted-foreground)] group-aria-checked:bg-gradus-tint group-aria-checked:shadow-none'>
+                  {view[option] ? <Check {...TICK} /> : null}
+                </span>
+              </button>
+            ))}
+          </div>
+        ) : null}
       </PopoverContent>
     </Popover>
   );

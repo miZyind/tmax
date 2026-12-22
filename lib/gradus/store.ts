@@ -1,6 +1,6 @@
-import type { Library, SavedPiece, StoredPiece } from '@/lib/music/model';
+import type { Library, SavedPiece, StoredPiece } from '@/lib/gradus/model';
 
-const DATABASE = 'music';
+const DATABASE = 'gradus';
 const STORE = 'pieces';
 const LEGACY = 'current-v1';
 const CURRENT = 'current-v2';
