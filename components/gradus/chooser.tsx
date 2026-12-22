@@ -47,15 +47,14 @@ const PULSE =
   'animate-gradus-breath group-hover:animate-none motion-reduce:animate-none';
 const SCORE: Kind = {
   title: 'Score',
-  format: 'MusicXML or PDF',
+  format: 'MusicXML',
   accept:
-    '.musicxml,.mxl,.xml,application/vnd.recordare.musicxml+xml,application/vnd.recordare.musicxml,application/pdf,.pdf',
+    '.musicxml,.mxl,.xml,application/vnd.recordare.musicxml+xml,application/vnd.recordare.musicxml',
   types: [
     'application/vnd.recordare.musicxml+xml',
     'application/vnd.recordare.musicxml',
-    'application/pdf',
   ],
-  extensions: ['.musicxml', '.mxl', '.xml', '.pdf'],
+  extensions: ['.musicxml', '.mxl', '.xml'],
   icon: FileMusic,
   delay: '[animation-delay:1.4s]',
 };
@@ -71,7 +70,6 @@ const RECORDING: Kind = {
 const STAGES: Record<Stage, string> = {
   score: 'Reading the score…',
   recording: 'Matching the recording to the score…',
-  layout: 'Laying out the score…',
 };
 
 function Disc({ kind, file, disabled, onPick, onReject }: DiscProps) {

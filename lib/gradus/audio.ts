@@ -8,11 +8,6 @@ export interface AlignEvent {
   struck: number[];
 }
 
-export interface Alignment extends Timing {
-  times: number[];
-  matched: boolean[];
-}
-
 export interface Features {
   frameTime: number;
   rises: Map<number, Float32Array>;
@@ -504,7 +499,7 @@ export async function alignRecording(
   events: AlignEvent[],
   length: number,
   tick: Tick = async () => Promise.resolve(),
-): Promise<Alignment> {
+): Promise<Timing> {
   const notes = [...new Set(events.flatMap((event) => event.struck))];
   const features = await analyse(recording, notes, tick);
   const usual = (features.end - features.start) / length;
@@ -585,8 +580,6 @@ export async function alignRecording(
   });
 
   return {
-    times: rounded,
-    matched: frames.map((frame) => frame !== null),
     onsets,
     end: Math.max(finish, rounded[rounded.length - 1] + MIN_STEP),
   };

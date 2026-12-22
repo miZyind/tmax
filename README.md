@@ -24,7 +24,6 @@ TMAX, short for **Turbulent miZyind at Xion**.
 - **[ChartJS](https://www.chartjs.org)** - Simple yet flexible JS charting for designers & developers.
 - **[clsx](https://github.com/lukeed/clsx)**, **[tailwind-merge](https://github.com/dcastil/tailwind-merge)** & **[class-variance-authority](https://cva.style)** - Conditional, conflict-free and variant-driven class names.
 - **[GSAP](https://greensock.com/gsap)** - Professional-grade JS animation for the modern web.
-- **[PDF.js](https://mozilla.github.io/pdf.js)** - A general-purpose, web standards-based platform for parsing PDFs.
 - **[Verovio](https://www.verovio.org)** - A fast, portable and lightweight music notation engraving library.
 - **[TypeScript](https://www.typescriptlang.org)** - Typed JS at Any Scale.
 - **[Prettier](https://prettier.io)** - Opinionated Code Formatter.
