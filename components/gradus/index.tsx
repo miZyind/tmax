@@ -4,7 +4,7 @@ import { Chooser } from '@/components/gradus/chooser';
 import { Pieces } from '@/components/gradus/pieces';
 import { Viewer } from '@/components/gradus/viewer';
 import { Spinner } from '@/components/ui/spinner';
-import { useLibrary, useView } from '@/lib/gradus/hooks';
+import { useLibrary, useOffline, useView } from '@/lib/gradus/hooks';
 
 import type { StoredPiece } from '@/lib/gradus/model';
 
@@ -12,6 +12,9 @@ export function Gradus() {
   const { entries, stored, loading, kept, keep, open, remove } = useLibrary();
   const [adding, setAdding] = useState(false);
   const view = useView();
+
+  useOffline();
+
   const onDone = useCallback(
     async (piece: StoredPiece) => {
       await keep(piece);

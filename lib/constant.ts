@@ -7,6 +7,7 @@ export const GITHUB_URL = 'https://github.com/miZyind';
 export const GRADUS_PATH = '/gradus';
 export const GRADUS_TITLE = 'Gradus';
 export const GRADUS_MANIFEST_PATH = '/gradus.webmanifest';
+export const GRADUS_WORKER_PATH = '/gradus-sw.js';
 export const GRADUS_TOUCH_ICON_PATH = '/gradus-apple-touch-icon.png';
 export const GRADUS_THEME_COLOR = '#252a31';
 export const GRADUS_DESCRIPTION =

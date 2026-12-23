@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 
+import { enableOffline } from '@/lib/gradus/offline';
 import {
   deletePiece,
   loadLibrary,
   loadPiece,
+  requestPersistence,
   savePiece,
   selectPiece,
   stampPiece,
@@ -39,6 +41,14 @@ export function useView() {
   return useSyncExternalStore(watchView, getView, getFullView);
 }
 
+export function useOffline() {
+  useEffect(() => {
+    if (import.meta.env.PROD) {
+      void enableOffline();
+    }
+  }, []);
+}
+
 export function useLibrary() {
   const [entries, setEntries] = useState<PieceEntry[]>([]);
   const [stored, setStored] = useState<SavedPiece | null>(null);
@@ -57,6 +67,7 @@ export function useLibrary() {
 
     if (library) {
       setEntries(library.entries);
+      void requestPersistence();
     }
   }, []);
   const open = useCallback(async (id: string) => {
@@ -89,6 +100,10 @@ export function useLibrary() {
           setEntries(library?.entries ?? []);
           setStored(library?.current ?? null);
           setLoading(false);
+        }
+
+        if (library?.current) {
+          void requestPersistence();
         }
       });
 

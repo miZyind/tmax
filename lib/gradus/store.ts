@@ -39,6 +39,17 @@ async function withStore<T>(
   }
 }
 
+export async function requestPersistence() {
+  try {
+    return (
+      (await navigator.storage.persisted()) ||
+      (await navigator.storage.persist())
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function stampPiece(stored: StoredPiece): SavedPiece {
   return { ...stored, id: crypto.randomUUID(), added: Date.now() };
 }
