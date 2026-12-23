@@ -31,6 +31,12 @@ export const BAR_SHELL =
 const ICON = BAR_ICON;
 const SOLID = { size: 21, strokeWidth: 0, fill: 'currentColor' };
 const BADGE = { size: 10, strokeWidth: 2.6 };
+const RAIL_BAR =
+  'flex w-13 flex-col items-center py-3 [--bar-button:2.25rem] [--bar-icon:1.3125rem] [--bar-play:2.625rem] [--bar-text:0.8125rem]';
+const LANDSCAPE_BAR =
+  'flex items-center px-1.5 py-1.25 [--bar-button:min(3rem,10.6vw,11vh)] [--bar-icon:calc(var(--bar-button)*0.64)] [--bar-play:calc(var(--bar-button)*7/6)] [--bar-text:calc(var(--bar-button)*0.36)]';
+const PORTRAIT_BAR =
+  'portrait:@container portrait:grid portrait:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] portrait:justify-self-stretch portrait:rounded-none portrait:px-1 portrait:shadow-[inset_0_1px_0_var(--border),inset_0_-1px_0_var(--border)] portrait:[--bar-button:min(3rem,(100cqw-1rem)/9.4)] portrait:[--bar-icon:calc(var(--bar-button)*0.68)] portrait:[--bar-play:min(3.5rem,var(--bar-button)*1.35)] portrait:[--bar-text:calc(var(--bar-button)*0.42)]';
 const PERCENT = 100;
 const SPEED_SLACK = 0.001;
 
@@ -39,7 +45,7 @@ export function BarButton({ className, ...props }: ComponentProps<'button'>) {
     <button
       type='button'
       className={cn(
-        'grid size-9 flex-none place-items-center rounded-full outline-offset-2 outline-gradus-tint focus-visible:outline-2 disabled:opacity-35 max-[420px]:size-8 max-[350px]:size-7',
+        'grid size-(--bar-button) flex-none place-items-center rounded-full outline-offset-2 outline-gradus-tint focus-visible:outline-2 disabled:opacity-35 [&>svg]:size-(--bar-icon)',
         className,
       )}
       {...props}
@@ -63,9 +69,7 @@ export function Controls({
       aria-orientation={vertical ? 'vertical' : 'horizontal'}
       className={cn(
         BAR_SHELL,
-        vertical
-          ? 'flex w-13 flex-col items-center py-3'
-          : 'grid grid-cols-[1fr_auto_1fr] items-center px-3 py-1.25 max-[350px]:px-2',
+        vertical ? RAIL_BAR : [LANDSCAPE_BAR, PORTRAIT_BAR],
         className,
       )}
     >
@@ -121,10 +125,8 @@ export function Controls({
         disabled={disabled}
         onClick={player.togglePlay}
         className={cn(
-          'size-10.5 bg-foreground text-popover',
-          vertical
-            ? 'my-2'
-            : 'mx-2 max-[420px]:size-10 max-[350px]:mx-1 max-[350px]:size-9',
+          'size-(--bar-play) bg-foreground text-popover',
+          vertical ? 'my-2' : 'mx-1 portrait:mx-0.5',
         )}
       >
         {playing ? <Pause {...SOLID} /> : <Play {...SOLID} />}
@@ -146,7 +148,7 @@ export function Controls({
         <output
           aria-label='Playback speed'
           className={cn(
-            'min-w-[2.9em] text-center text-[13px] font-semibold tabular-nums',
+            'min-w-[2.9em] text-center text-(length:--bar-text) font-semibold tabular-nums',
             vertical && 'py-1',
             disabled && 'opacity-35',
           )}

@@ -129,6 +129,7 @@ export const SPEED_MAX = 1.2;
 const SETTINGS_KEY = 'gradus-settings';
 const MENU_SELECTOR = '[role=dialog]';
 const SLIDER_SELECTOR = 'input[type=range]';
+const PORTRAIT_QUERY = '(orientation: portrait)';
 const HALF = 2;
 const ZOOM_FIT = 1;
 const READABLE_WIDTH = 1280;
@@ -399,7 +400,10 @@ export function createPlayer(piece: Piece, parts: PlayerParts): Player {
     const min = minZoom();
     const zoom = Math.min(maxZoom(), Math.max(view.zoom ?? ZOOM_FIT, min));
     const width = Math.floor(fit * zoom);
-    const keysWidth = Math.min(fit, Math.max(width, KEYS_MIN_WIDTH));
+    const isUpright = !rail.offsetWidth && matchMedia(PORTRAIT_QUERY).matches;
+    const keysWidth = isUpright
+      ? fit
+      : Math.min(fit, Math.max(width, KEYS_MIN_WIDTH));
     const inset = STAGE_PAD + Math.max(0, fit - width) / HALF;
 
     view.zoom = zoom;

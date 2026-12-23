@@ -104,7 +104,7 @@ export function Viewer({ stored, view, kept, menu }: Props) {
         className='h-full touch-pan-x touch-pan-y overflow-auto overscroll-contain [scrollbar-gutter:stable]'
       >
         <div className='flex min-h-full w-max min-w-full flex-col'>
-          <div className={cn('flex flex-1 flex-col', !rail && 'justify-end')}>
+          <div className='flex flex-1 flex-col'>
             <div ref={sheet}>
               <div
                 ref={page}

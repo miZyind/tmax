@@ -250,8 +250,8 @@ export function Chooser({ menu, onDone }: Props) {
         <div
           aria-hidden='true'
           className={cn(
-            'relative box-content flex h-[clamp(52px,11vh,88px)] w-full overflow-hidden rounded-t border-t-3 border-popover bg-input pb-[env(safe-area-inset-bottom)]',
-            rail ? 'mt-2' : 'mt-1.5',
+            'relative box-content flex h-[clamp(52px,11vh,88px)] overflow-hidden rounded-t border-t-3 border-popover bg-input pb-[env(safe-area-inset-bottom)]',
+            rail ? 'mt-2 w-full' : 'mt-1.5 w-[calc(100%-1.5rem)]',
           )}
         >
           <Keyboard player={player} />
