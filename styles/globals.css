@@ -4,6 +4,7 @@
 
 @custom-variant laptop (@media (max-width: 1024px));
 @custom-variant tablet (@media (max-width: 768px));
+@custom-variant still ([data-still] &);
 
 :root {
   color-scheme: dark;

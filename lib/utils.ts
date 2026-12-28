@@ -17,6 +17,7 @@ interface GoldPriceHistory {
 const PAD_LENGTH = 2;
 const MONTH_OFFSET = 1;
 const SETTINGS_KEY = 'SETTINGS';
+const STILL_ATTRIBUTE = 'data-still';
 const COOKIE_MAX_AGE = 31536000;
 const GOLD_PRICE_ID = '49';
 const GOLD_SUB_DAYS_OFFSET = 89;
@@ -30,6 +31,7 @@ const goldDateFormatter = new Intl.DateTimeFormat('vi-VN', {
 });
 
 export const DEFAULT_SETTINGS: Settings = { animate: true };
+export const SETTINGS_SCRIPT = `try{if(JSON.parse(decodeURIComponent(/(?:^|; )${SETTINGS_KEY}=([^;]*)/.exec(document.cookie)[1])).animate===false)document.documentElement.setAttribute(\`${STILL_ATTRIBUTE}\`,\`\`)}catch{}`;
 
 function pad(value: number) {
   return String(value).padStart(PAD_LENGTH, '0');
@@ -117,14 +119,15 @@ export function getSettings(): Settings {
 }
 
 export function setSettings(settings: Partial<Settings>) {
-  const value = JSON.stringify({ ...getSettings(), ...settings });
+  const next = { ...getSettings(), ...settings };
 
   document.cookie = [
-    `${SETTINGS_KEY}=${encodeURIComponent(value)}`,
+    `${SETTINGS_KEY}=${encodeURIComponent(JSON.stringify(next))}`,
     'Path=/',
     `Max-Age=${COOKIE_MAX_AGE}`,
     'SameSite=Lax',
   ].join('; ');
+  document.documentElement.toggleAttribute(STILL_ATTRIBUTE, !next.animate);
 }
 
 export async function fetchGoldPrices(): Promise<Price[]> {
