@@ -5,8 +5,23 @@ import { Pieces } from '@/components/gradus/pieces';
 import { Viewer } from '@/components/gradus/viewer';
 import { Spinner } from '@/components/ui/spinner';
 import { useLibrary, useOffline, useView } from '@/lib/gradus/hooks';
+import { hasHands } from '@/lib/gradus/timeline';
 
 import type { StoredPiece } from '@/lib/gradus/model';
+import type { View } from '@/lib/gradus/view';
+
+const LAYOUT_OPTIONS: (keyof View)[] = ['plain', 'even'];
+const HAND_OPTIONS: (keyof View)[] = ['muteRight', 'muteLeft'];
+const NO_OPTIONS: (keyof View)[] = [];
+
+function optionsOf(stored: StoredPiece) {
+  return [
+    ...(stored.even ? LAYOUT_OPTIONS : NO_OPTIONS),
+    ...(!stored.recording && hasHands(stored.piece)
+      ? HAND_OPTIONS
+      : NO_OPTIONS),
+  ];
+}
 
 export function Gradus() {
   const { entries, stored, loading, kept, keep, open, remove } = useLibrary();
@@ -45,7 +60,8 @@ export function Gradus() {
         <Pieces
           entries={entries}
           current={stored.id}
-          view={stored.even ? view : null}
+          view={view}
+          options={optionsOf(stored)}
           onAdd={onAdd}
           onOpen={open}
           onRemove={remove}
@@ -58,7 +74,8 @@ export function Gradus() {
         <Pieces
           entries={entries}
           current=''
-          view={null}
+          view={view}
+          options={NO_OPTIONS}
           onAdd={null}
           onOpen={onOpen}
           onRemove={remove}

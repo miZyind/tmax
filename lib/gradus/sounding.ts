@@ -1,8 +1,23 @@
-import type { PieceBeat, PieceNote, ScoreNotes } from '@/lib/gradus/model';
+import type {
+  Pace,
+  PieceBeat,
+  PieceNote,
+  ScoreNotes,
+  Timing,
+} from '@/lib/gradus/model';
 
 const HALF = 2;
 const TENTHS = 10;
 const MILLISECONDS = 1000;
+const LEAD_IN = 0.2;
+const DEFAULT_PACE: Pace[] = [
+  { position: 0, time: 0 },
+  { position: 1, time: 0.25 },
+];
+
+function round(time: number) {
+  return Math.round(time * MILLISECONDS) / MILLISECONDS;
+}
 
 function timeline(
   score: ScoreNotes,
@@ -27,7 +42,36 @@ function timeline(
     const [[p0, t0], [p1, t1]] = [known[index - 1], known[index]];
     const time = t0 + ((position - p0) * (t1 - t0)) / (p1 - p0);
 
-    return Math.round(Math.min(time, after) * MILLISECONDS) / MILLISECONDS;
+    return round(Math.min(time, after));
+  };
+}
+
+export function writtenTiming({ measures, pace }: ScoreNotes): Timing {
+  const anchors = pace.length > 1 ? pace : DEFAULT_PACE;
+  const timeAt = (position: number) => {
+    const index = Math.max(
+      1,
+      anchors.findIndex((anchor, k) => k > 0 && anchor.position >= position),
+    );
+    const [from, to] = [anchors[index - 1], anchors[index]];
+    const share = (position - from.position) / (to.position - from.position);
+
+    return round(LEAD_IN + from.time + share * (to.time - from.time));
+  };
+  const origins = measures.reduce<number[]>(
+    (starts, _, n) => [
+      ...starts,
+      n > 0 ? starts[n - 1] + measures[n - 1].length : 0,
+    ],
+    [],
+  );
+  const last = measures.length - 1;
+
+  return {
+    onsets: measures.map(({ positions }, n) =>
+      positions.map((position) => timeAt(origins[n] + position)),
+    ),
+    end: timeAt(origins[last] + measures[last].length),
   };
 }
 
@@ -55,6 +99,7 @@ export function soundingNotes(
         onsets[n][note.column],
         timeAt(origins[n] + measure.positions[note.column] + note.length),
         note.midi,
+        note.staff,
       ])
       .sort((a, b) => a[0] - b[0] || a[HALF] - b[HALF]),
   );

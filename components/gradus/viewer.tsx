@@ -5,8 +5,14 @@ import { Countdown } from '@/components/gradus/countdown';
 import { Keyboard } from '@/components/gradus/keyboard';
 import { Overlay } from '@/components/gradus/overlay';
 import { Zoom } from '@/components/gradus/zoom';
-import { useObjectUrl, usePlayerState, useRail } from '@/lib/gradus/hooks';
+import {
+  useObjectUrl,
+  usePiano,
+  usePlayerState,
+  useRail,
+} from '@/lib/gradus/hooks';
 import { createPlayer } from '@/lib/gradus/player';
+import { LEFT_HAND, RIGHT_HAND, hasHands } from '@/lib/gradus/timeline';
 import { withoutText } from '@/lib/gradus/view';
 import { cn } from '@/lib/utils';
 
@@ -25,13 +31,18 @@ interface Props {
 interface NoticeProps {
   player: Player;
   kept: boolean;
+  recorded: boolean;
 }
 
-function Notice({ player, kept }: NoticeProps) {
+const UNPLAYED = 'The recording could not be played.';
+const UNLOADED = 'The piano sound could not be loaded.';
+const UNKEPT =
+  'This browser could not keep the piece: it has to be chosen again next time.';
+
+function Notice({ player, kept, recorded }: NoticeProps) {
   const { failed } = usePlayerState(player);
-  const message = failed
-    ? 'The recording could not be played.'
-    : 'This browser could not keep the piece: it has to be chosen again next time.';
+  const failure = recorded ? UNPLAYED : UNLOADED;
+  const message = failed ? failure : UNKEPT;
 
   return failed || !kept ? (
     <p
@@ -44,7 +55,7 @@ function Notice({ player, kept }: NoticeProps) {
 }
 
 export function Viewer({ stored, view, kept, menu }: Props) {
-  const { recording } = stored;
+  const recording = stored.recording ?? null;
   const { piece, svg } = view.even && stored.even ? stored.even : stored;
   const audio = useRef<HTMLAudioElement>(null);
   const stage = useRef<HTMLElement>(null);
@@ -66,9 +77,27 @@ export function Viewer({ stored, view, kept, menu }: Props) {
   );
   const score = useObjectUrl(image);
   const sound = useObjectUrl(recording);
+  const piano = usePiano(recording ? null : stored.piece);
+  const hands = useMemo(
+    () => !recording && hasHands(stored.piece),
+    [recording, stored.piece],
+  );
+  const silent = useMemo(
+    () => [
+      ...(hands && view.muteRight ? [RIGHT_HAND] : []),
+      ...(hands && view.muteLeft ? [LEFT_HAND] : []),
+    ],
+    [hands, view.muteRight, view.muteLeft],
+  );
+
+  useEffect(() => {
+    piano?.hush(RIGHT_HAND, silent.includes(RIGHT_HAND));
+    piano?.hush(LEFT_HAND, silent.includes(LEFT_HAND));
+  }, [piano, silent]);
 
   useEffect(() => {
     const created =
+      (recording ?? piano) &&
       audio.current &&
       stage.current &&
       sheet.current &&
@@ -79,6 +108,7 @@ export function Viewer({ stored, view, kept, menu }: Props) {
       side.current &&
       veil.current
         ? createPlayer(piece, {
+            piano,
             audio: audio.current,
             stage: stage.current,
             sheet: sheet.current,
@@ -94,7 +124,7 @@ export function Viewer({ stored, view, kept, menu }: Props) {
     setPlayer(created);
 
     return () => created?.destroy();
-  }, [piece]);
+  }, [piece, recording, piano]);
 
   return (
     <div className='relative h-full select-none'>
@@ -129,7 +159,13 @@ export function Viewer({ stored, view, kept, menu }: Props) {
             ref={dock}
             className='sticky bottom-0 left-0 z-10 grid justify-items-center bg-background'
           >
-            {player ? <Notice player={player} kept={kept} /> : null}
+            {player ? (
+              <Notice
+                player={player}
+                kept={kept}
+                recorded={recording !== null}
+              />
+            ) : null}
             {player && !rail ? (
               <Controls
                 player={player}
@@ -146,7 +182,7 @@ export function Viewer({ stored, view, kept, menu }: Props) {
                 rail ? 'mt-2' : 'mt-1.5',
               )}
             >
-              {player ? <Keyboard player={player} /> : null}
+              {player ? <Keyboard player={player} silent={silent} /> : null}
             </div>
           </footer>
         </div>

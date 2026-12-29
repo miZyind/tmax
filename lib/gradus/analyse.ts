@@ -1,7 +1,13 @@
 import { alignRecording, eventsOf } from '@/lib/gradus/audio';
-import { beatTimes, soundingNotes } from '@/lib/gradus/sounding';
+import { beatTimes, soundingNotes, writtenTiming } from '@/lib/gradus/sounding';
 
-import type { Engraving, Recording, Sheet } from '@/lib/gradus/model';
+import type {
+  Engraving,
+  Recording,
+  ScoreNotes,
+  Sheet,
+  Timing,
+} from '@/lib/gradus/model';
 import type { Notation } from '@/lib/gradus/notation';
 
 export type Stage = 'score' | 'recording';
@@ -12,12 +18,11 @@ interface Analysis extends Sheet {
 
 const ATTACK = 0.012;
 
-export async function analyse(
-  notation: Notation,
+async function follow(
+  score: ScoreNotes,
   recording: Recording,
   report: (stage: Stage) => Promise<void>,
-): Promise<Analysis> {
-  const { score, space, noteWidth, engraving, even } = notation;
+): Promise<Timing> {
   const length = score.measures.reduce(
     (sum, measure) => sum + measure.length,
     0,
@@ -25,12 +30,20 @@ export async function analyse(
 
   await report('recording');
 
-  const { onsets, end } = await alignRecording(
-    recording,
-    eventsOf(score),
-    length,
-    async () => report('recording'),
+  return alignRecording(recording, eventsOf(score), length, async () =>
+    report('recording'),
   );
+}
+
+export async function analyse(
+  notation: Notation,
+  recording: Recording | null,
+  report: (stage: Stage) => Promise<void>,
+): Promise<Analysis> {
+  const { score, space, noteWidth, engraving, even } = notation;
+  const { onsets, end } = recording
+    ? await follow(score, recording, report)
+    : writtenTiming(score);
   const notes = soundingNotes(score, onsets, end);
   const beats = beatTimes(score, onsets, end);
   const sheetOf = (drawn: Engraving): Sheet => ({
@@ -41,7 +54,7 @@ export async function analyse(
       height: drawn.height,
       space,
       noteWidth,
-      attack: ATTACK,
+      attack: recording ? ATTACK : 0,
       end,
       measures: drawn.measures.map((measure) => ({
         ...measure,

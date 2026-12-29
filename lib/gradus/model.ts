@@ -38,9 +38,15 @@ export interface Recording {
   sampleRate: number;
 }
 
+export interface Pace {
+  position: number;
+  time: number;
+}
+
 export interface ScoreNotes {
   measures: MeasureNotes[];
   meter: Meter;
+  pace: Pace[];
 }
 
 export interface Timing {
@@ -52,7 +58,7 @@ export interface PieceMeasure extends PlacedMeasure {
   t: number[];
 }
 
-export type PieceNote = [number, number, number];
+export type PieceNote = [number, number, number, number?];
 
 export interface PieceBeat {
   t: number;
@@ -78,7 +84,7 @@ export interface Sheet {
 }
 
 export interface StoredPiece extends Sheet {
-  recording: Blob;
+  recording?: Blob;
   even?: Sheet;
 }
 

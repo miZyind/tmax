@@ -25,6 +25,7 @@ TMAX, short for **Turbulent miZyind at Xion**.
 - **[clsx](https://github.com/lukeed/clsx)**, **[tailwind-merge](https://github.com/dcastil/tailwind-merge)** & **[class-variance-authority](https://cva.style)** - Conditional, conflict-free and variant-driven class names.
 - **[GSAP](https://greensock.com/gsap)** - Professional-grade JS animation for the modern web.
 - **[Verovio](https://www.verovio.org)** - A fast, portable and lightweight music notation engraving library.
+- **[Salamander Grand Piano](https://archive.org/details/SalamanderGrandPianoV3)** - Piano samples by Alexander Holm, licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) and used cut to their first seconds.
 - **[TypeScript](https://www.typescriptlang.org)** - Typed JS at Any Scale.
 - **[Prettier](https://prettier.io)** - Opinionated Code Formatter.
 - **[ESLint](https://eslint.org)** - Pluggable JS linter.

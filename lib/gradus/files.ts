@@ -47,7 +47,7 @@ async function decode(file: Blob): Promise<Recording> {
 
 export async function buildPiece(
   score: Blob,
-  recording: Blob,
+  recording: Blob | null,
   report: (stage: Stage) => void,
 ): Promise<StoredPiece> {
   report('score');
@@ -61,7 +61,7 @@ export async function buildPiece(
       import('verovio/wasm?url'),
       import('verovio/esm'),
       isPacked ? score.arrayBuffer() : score.text(),
-      decode(recording),
+      recording ? decode(recording) : null,
     ]);
   const { default: createModule } = (await import(
     /* @vite-ignore */ engine
@@ -75,7 +75,7 @@ export async function buildPiece(
       paced(report),
     );
 
-    return { ...analysis, recording };
+    return recording ? { ...analysis, recording } : analysis;
   } finally {
     toolkit.destroy();
   }

@@ -1,10 +1,17 @@
 export interface View {
   plain: boolean;
   even: boolean;
+  muteLeft: boolean;
+  muteRight: boolean;
 }
 
 const VIEW_KEY = 'gradus-view';
-const FULL: View = { plain: false, even: false };
+const FULL: View = {
+  plain: false,
+  even: false,
+  muteLeft: false,
+  muteRight: false,
+};
 const TEXT_STYLE =
   '<style>.tempo,.dir,.fing,.mNum,.harm,.reh{display:none}</style>';
 const listeners = new Set<() => void>();
@@ -16,7 +23,12 @@ function readView(): View {
       localStorage.getItem(VIEW_KEY) ?? '{}',
     ) as Partial<View>;
 
-    return { plain: saved.plain === true, even: saved.even === true };
+    return {
+      plain: saved.plain === true,
+      even: saved.even === true,
+      muteLeft: saved.muteLeft === true,
+      muteRight: saved.muteRight === true,
+    };
   } catch {
     return FULL;
   }

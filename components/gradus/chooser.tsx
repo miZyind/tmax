@@ -149,7 +149,7 @@ export function Chooser({ menu, onDone }: Props) {
   const [error, setError] = useState<string | null>(null);
   const busy = stage !== null;
   const analyse = useCallback(
-    async (sheet: File, sound: File) => {
+    async (sheet: File, sound: File | null) => {
       setError(null);
       setStage('score');
 
@@ -178,6 +178,11 @@ export function Chooser({ menu, onDone }: Props) {
     },
     [recording, analyse],
   );
+  const onPiano = useCallback(() => {
+    if (score) {
+      void analyse(score, null);
+    }
+  }, [score, analyse]);
   const onRecording = useCallback(
     (file: File) => {
       setError(null);
@@ -228,6 +233,15 @@ export function Chooser({ menu, onDone }: Props) {
               <p role='alert' className='text-danger-foreground'>
                 {error}
               </p>
+            ) : null}
+            {score && !recording && !stage && !error ? (
+              <button
+                type='button'
+                onClick={onPiano}
+                className='rounded-full px-3.5 py-1.5 font-semibold text-gradus-tint shadow-[inset_0_0_0_1px_var(--border)] outline-offset-2 outline-gradus-tint hover:bg-popover focus-visible:outline-2'
+              >
+                Play it with the built-in piano
+              </button>
             ) : null}
           </div>
         </div>

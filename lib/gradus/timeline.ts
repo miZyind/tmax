@@ -26,10 +26,11 @@ export interface LoopBand {
   closes: boolean;
 }
 
-interface SoundingNote {
+export interface SoundingNote {
   on: number;
   off: number;
   midi: number;
+  staff: number;
 }
 
 export interface Timeline {
@@ -41,8 +42,12 @@ export interface Timeline {
 }
 
 export const TOLERANCE = 0.005;
+export const RIGHT_HAND = 0;
+export const LEFT_HAND = 1;
 
 const HALF = 2;
+const HANDS = 2;
+const LIT_SPLIT = ':';
 const PERCENT = 100;
 const PAD_TOP = 4.2;
 const PAD_BOTTOM = 3.2;
@@ -96,10 +101,11 @@ export function buildTimeline(piece: Piece): Timeline {
     index,
     beats: piece.beats.map((beat) => ({ ...beat, t: beat.t + piece.attack })),
     notes: piece.notes
-      .map(([on, off, midi]) => ({
+      .map(([on, off, midi, staff = RIGHT_HAND]) => ({
         on: on + piece.attack,
         off: off + piece.attack,
         midi,
+        staff,
       }))
       .sort((a, b) => a.on - b.on),
     end: piece.end + piece.attack,
@@ -150,11 +156,31 @@ export function loopRange({ events, end }: Timeline, loop: Loop) {
   return { start: events[loop.start].t - LOOP_LEAD, end: next - LOOP_TAIL };
 }
 
+export function hasHands({ notes }: Piece) {
+  const staves = new Set(notes.map(([, , , staff]) => staff));
+
+  return (
+    staves.size === HANDS && staves.has(RIGHT_HAND) && staves.has(LEFT_HAND)
+  );
+}
+
 export function litAt({ notes }: Timeline, t: number) {
   return notes
     .filter((note) => note.on <= t + TOLERANCE && t + TOLERANCE < note.off)
-    .map((note) => note.midi)
-    .sort((a, b) => a - b);
+    .sort((a, b) => a.midi - b.midi || a.staff - b.staff)
+    .map((note) => `${note.midi}${LIT_SPLIT}${note.staff}`);
+}
+
+export function readLit(lit: string, silent: number[]) {
+  const pressed = new Map<number, boolean>();
+
+  for (const key of lit ? lit.split(',') : []) {
+    const [midi, staff] = key.split(LIT_SPLIT).map(Number);
+
+    pressed.set(midi, (pressed.get(midi) ?? true) && silent.includes(staff));
+  }
+
+  return pressed;
 }
 
 export function cursorX(

@@ -20,6 +20,7 @@
     "node": ">=26"
   },
   "dependencies": {
+    "@audio-samples/piano-mp3-velocity8": "^1.0.5",
     "@base-ui/react": "^1.10.0",
     "@fontsource/cinzel-decorative": "^6.0.0",
     "@vinext/cloudflare": "^1.5.1",

@@ -5,6 +5,7 @@ import type {
   Engraving,
   MeasureNotes,
   Meter,
+  Pace,
   PlacedMeasure,
   ScoreNote,
   ScoreNotes,
@@ -72,6 +73,7 @@ interface Clock {
   starts: Map<string, number>;
   on: Map<string, number>;
   off: Map<string, number>;
+  pace: Pace[];
   end: number;
 }
 
@@ -88,6 +90,7 @@ const COMPOUND_UNIT = 8;
 const COMMON = { count: 4, unit: 4 };
 const HEAD_WIDTH = 1.18;
 const PRECISION = 10000;
+const MILLISECONDS = 1000;
 const PAGE_WIDTH = 2100;
 const PAGE_HEIGHT = 60000;
 const SIDE_MARGIN = 60;
@@ -370,9 +373,15 @@ function readClock(toolkit: VerovioToolkit, head: Head): Clock {
   const starts = new Map<string, number>();
   const on = new Map<string, number>();
   const off = new Map<string, number>();
+  const pace: Pace[] = [];
 
   for (const entry of map) {
     const at = entry.qstamp ?? 0;
+    const last = pace.length ? pace[pace.length - 1] : null;
+
+    if (!last || at * HALF > last.position) {
+      pace.push({ position: at * HALF, time: entry.tstamp / MILLISECONDS });
+    }
 
     if (entry.measureOn && !starts.has(entry.measureOn)) {
       starts.set(entry.measureOn, at);
@@ -409,6 +418,7 @@ function readClock(toolkit: VerovioToolkit, head: Head): Clock {
     starts,
     on,
     off,
+    pace,
     end: map.length ? (map[map.length - 1].qstamp ?? 0) : 0,
   };
 }
@@ -647,7 +657,7 @@ export function readNotation(
   );
 
   return {
-    score: { measures, meter: head.meter },
+    score: { measures, meter: head.meter, pace: clock.pace },
     engraving,
     even: even?.length ? engravingOf(even) : null,
     space,

@@ -17,7 +17,7 @@ export default [
     rules: {
       'import-x/no-unresolved': [
         'error',
-        { ignore: ['^next(/|$)', '^cloudflare:', '^vinext/'] },
+        { ignore: ['^next(/|$)', '^cloudflare:', '^vinext/', '^virtual:'] },
       ],
     },
   },

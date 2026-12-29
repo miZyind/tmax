@@ -14,6 +14,7 @@ import {
 } from '@/lib/gradus/timeline';
 
 import type { Piece } from '@/lib/gradus/model';
+import type { Piano } from '@/lib/gradus/piano';
 import type { Loop, Timeline } from '@/lib/gradus/timeline';
 
 export interface PlayerState {
@@ -33,8 +34,27 @@ export interface PlayerState {
   countdown: number | null;
 }
 
+export interface Source {
+  currentTime: number;
+  playbackRate: number;
+  muted: boolean;
+  readonly paused: boolean;
+  readonly ended: boolean;
+  readonly duration: number;
+  readonly readyState: number;
+  readonly error: object | null;
+  play: () => Promise<void>;
+  pause: () => void;
+  addEventListener: (
+    type: string,
+    listener: () => void,
+    options?: AddEventListenerOptions,
+  ) => void;
+}
+
 export interface PlayerParts {
   audio: HTMLAudioElement;
+  piano: Piano | null;
   stage: HTMLElement;
   sheet: HTMLElement;
   page: HTMLElement;
@@ -275,7 +295,8 @@ export function createIdlePlayer(): Player {
 }
 
 export function createPlayer(piece: Piece, parts: PlayerParts): Player {
-  const { audio, stage, sheet, page, cursor, keys, dock, rail, veil } = parts;
+  const { piano, stage, sheet, page, cursor, keys, dock, rail, veil } = parts;
+  const audio: Source = piano ?? parts.audio;
   const timeline = buildTimeline(piece);
   const { events } = timeline;
   const metronome = createMetronome(timeline.beats);
@@ -300,7 +321,7 @@ export function createPlayer(piece: Piece, parts: PlayerParts): Player {
     origin: null,
     prime: null,
     asked: null,
-    latency: START_LATENCY,
+    latency: piano ? 0 : START_LATENCY,
     pinch: null,
     touch: null,
     frame: 0,
@@ -989,7 +1010,9 @@ export function createPlayer(piece: Piece, parts: PlayerParts): Player {
   update(true);
   view.frame = requestAnimationFrame(animate);
 
-  if (audio.readyState >= HTMLMediaElement.HAVE_METADATA) {
+  if (audio.error) {
+    set({ failed: true });
+  } else if (audio.readyState >= HTMLMediaElement.HAVE_METADATA) {
     markReady();
   }
 

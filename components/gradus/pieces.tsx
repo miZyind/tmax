@@ -17,7 +17,8 @@ import type { View } from '@/lib/gradus/view';
 interface Props {
   entries: PieceEntry[];
   current: string;
-  view: View | null;
+  view: View;
+  options: (keyof View)[];
   onAdd: (() => void) | null;
   onOpen: (id: string) => Promise<void>;
   onRemove: (id: string) => Promise<void>;
@@ -27,15 +28,22 @@ const ROW_ICON = 16;
 const MENU_OFFSET = 12;
 const UNTITLED = 'Untitled';
 const TICK = { size: 12, strokeWidth: 3.2 };
-const OPTIONS: { option: keyof View; label: string }[] = [
-  { option: 'plain', label: 'Hide text' },
-  { option: 'even', label: 'Equal measures' },
+const GROUPS: { option: keyof View; label: string }[][] = [
+  [
+    { option: 'plain', label: 'Hide text' },
+    { option: 'even', label: 'Equal measures' },
+  ],
+  [
+    { option: 'muteRight', label: 'Mute the right hand' },
+    { option: 'muteLeft', label: 'Mute the left hand' },
+  ],
 ];
 
 export function Pieces({
   entries,
   current,
   view,
+  options,
   onAdd,
   onOpen,
   onRemove,
@@ -43,6 +51,9 @@ export function Pieces({
   const rail = useRail();
   const [open, setOpen] = useState(false);
   const [doomed, setDoomed] = useState<string | null>(null);
+  const groups = GROUPS.map((group) =>
+    group.filter(({ option }) => options.includes(option)),
+  ).filter((group) => group.length > 0);
   const onOpenChange = useCallback((next: boolean) => {
     setOpen(next);
     setDoomed(null);
@@ -136,9 +147,12 @@ export function Pieces({
             Upload a new piece
           </button>
         ) : null}
-        {view ? (
-          <div className='mt-0.5 flex flex-col gap-0.5 border-t border-border pt-1.5'>
-            {OPTIONS.map(({ option, label }) => (
+        {groups.map((group) => (
+          <div
+            key={group[0].option}
+            className='mt-0.5 flex flex-col gap-0.5 border-t border-border pt-1.5'
+          >
+            {group.map(({ option, label }) => (
               <button
                 key={option}
                 type='button'
@@ -154,7 +168,7 @@ export function Pieces({
               </button>
             ))}
           </div>
-        ) : null}
+        ))}
       </PopoverContent>
     </Popover>
   );

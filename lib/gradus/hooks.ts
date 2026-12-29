@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 
 import { enableOffline } from '@/lib/gradus/offline';
+import { createPiano } from '@/lib/gradus/piano';
 import {
   deletePiece,
   loadLibrary,
@@ -10,9 +11,16 @@ import {
   selectPiece,
   stampPiece,
 } from '@/lib/gradus/store';
+import { buildTimeline } from '@/lib/gradus/timeline';
 import { getFullView, getView, watchView } from '@/lib/gradus/view';
 
-import type { PieceEntry, SavedPiece, StoredPiece } from '@/lib/gradus/model';
+import type {
+  Piece,
+  PieceEntry,
+  SavedPiece,
+  StoredPiece,
+} from '@/lib/gradus/model';
+import type { Piano } from '@/lib/gradus/piano';
 import type { Player } from '@/lib/gradus/player';
 
 const RAIL_QUERY = '(min-width: 769px) and (min-height: 560px)';
@@ -115,18 +123,36 @@ export function useLibrary() {
   return { entries, stored, loading, kept, keep, open, remove };
 }
 
-export function useObjectUrl(blob: Blob) {
+export function useObjectUrl(blob: Blob | null) {
   const [url, setUrl] = useState<string | null>(null);
 
   useEffect(() => {
-    const created = URL.createObjectURL(blob);
+    const created = blob ? URL.createObjectURL(blob) : null;
 
     setUrl(created);
 
-    return () => URL.revokeObjectURL(created);
+    return () => {
+      if (created) {
+        URL.revokeObjectURL(created);
+      }
+    };
   }, [blob]);
 
   return url;
+}
+
+export function usePiano(piece: Piece | null) {
+  const [piano, setPiano] = useState<Piano | null>(null);
+
+  useEffect(() => {
+    const created = piece ? createPiano(buildTimeline(piece)) : null;
+
+    setPiano(created);
+
+    return () => created?.close();
+  }, [piece]);
+
+  return piano;
 }
 
 export function usePlayerState(player: Player) {
